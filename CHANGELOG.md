@@ -2,6 +2,10 @@
 
 Formato de versión: MAYOR.MENOR.PARCHE (la versión se define en `version.h`).
 
+## 2.3.2
+- Instalador `DATOSFEB_Setup.exe` (Inno Setup): instala en C:\Program Files\DATOS FEB (con permiso de escritura para los usuarios) con carpetas grafismos, fotos y escudos, acceso directo y desinstalador. Se crea con `tools\crear_instalador.ps1`.
+- Menos avisos de antivirus: manifiesto, datos de empresa y copyright en el exe, CRT estático y endurecimiento de compilación. Scripts de firma digital (`tools\firmar.ps1`); si el programa está firmado, solo instala actualizaciones firmadas.
+
 ## 2.3.1
 - La barra de menú (Acerca de) ahora también es oscura en modo oscuro.
 

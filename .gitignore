@@ -13,3 +13,9 @@ escudos/
 *.new
 datosfeb_nuevo.exe
 release/
+
+# instalador
+installer/licencia.txt
+tools/firma.config.ps1
+*.pfx
+*.p12

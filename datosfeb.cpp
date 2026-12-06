@@ -22,6 +22,7 @@
 #include <gdiplus.h>
 #include <shlobj.h>
 #include <shlwapi.h>
+#include <softpub.h>
 #include <algorithm>
 #include <uxtheme.h>
 #include <string>
@@ -41,6 +42,7 @@
 #pragma comment(lib, "shlwapi.lib")
 #pragma comment(lib, "uxtheme.lib")
 #pragma comment(lib, "version.lib")
+#pragma comment(lib, "wintrust.lib")
 
 typedef std::wstring ws;
 typedef std::string  s8;
@@ -1556,6 +1558,16 @@ static ws versionDeExe(const ws& f, ws& producto) {
     wchar_t* pn = nullptr; if (VerQueryValueW(b.data(), L"\\StringFileInfo\\0c0a04b0\\ProductName", (LPVOID*)&pn, &u) && pn) producto = pn;
     return r;
 }
+// firma Authenticode valida (sin consultar revocaciones por red)
+static bool firmaValida(const ws& f) {
+    WINTRUST_FILE_INFO fi = {}; fi.cbStruct = sizeof(fi); fi.pcwszFilePath = f.c_str();
+    GUID g = WINTRUST_ACTION_GENERIC_VERIFY_V2;
+    WINTRUST_DATA wd = {}; wd.cbStruct = sizeof(wd); wd.dwUIChoice = WTD_UI_NONE; wd.fdwRevocationChecks = WTD_REVOKE_NONE;
+    wd.dwUnionChoice = WTD_CHOICE_FILE; wd.pFile = &fi; wd.dwStateAction = WTD_STATEACTION_VERIFY;
+    LONG r = WinVerifyTrust((HWND)INVALID_HANDLE_VALUE, &g, &wd);
+    wd.dwStateAction = WTD_STATEACTION_CLOSE; WinVerifyTrust((HWND)INVALID_HANDLE_VALUE, &g, &wd);
+    return r == ERROR_SUCCESS;
+}
 // descarga el exe de Drive a <exe>.new y comprueba que es un DATOS FEB; ver = su version
 static bool descargarYValidar(const ws& id, ws& ver, ws& err) {
     s8 bin;
@@ -1590,6 +1602,8 @@ static void buscarActualizacionAsync(HWND h) { if (InterlockedCompareExchange(&g
 static bool instalarYReiniciar() {
     ws exe = exePath(), nue = exe + L".new", vie = exe + L".old";
     { ws prod, vv = versionDeExe(nue, prod); if (vv != g_upVer || prod != L"DATOS FEB") { g_upErr = L"no se encuentra la descarga de la nueva versión"; DeleteFileW(nue.c_str()); g_upVer.clear(); return false; } }
+    // si este programa esta firmado, la actualizacion tambien tiene que estarlo (una descarga manipulada no se instala)
+    if (firmaValida(exe) && !firmaValida(nue)) { g_upErr = L"la nueva versión no tiene una firma digital válida"; DeleteFileW(nue.c_str()); g_upVer.clear(); return false; }
     DeleteFileW(vie.c_str());
     if (!MoveFileW(exe.c_str(), vie.c_str())) { g_upErr = L"no se puede reemplazar el programa (carpeta protegida)"; DeleteFileW(nue.c_str()); return false; }
     if (!MoveFileW(nue.c_str(), exe.c_str())) { MoveFileW(vie.c_str(), exe.c_str()); g_upErr = L"no se puede colocar la nueva versión"; return false; }

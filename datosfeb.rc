@@ -5,6 +5,7 @@
 #define IDB_LOGO 101
 IDI_APP ICON "assets/quintetos.ico"
 IDB_LOGO BITMAP "assets/logo_splash.bmp"
+1 24 "datosfeb.manifest"
 
 VS_VERSION_INFO VERSIONINFO
  FILEVERSION APP_VER_MAJOR,APP_VER_MINOR,APP_VER_PATCH,0
@@ -16,11 +17,14 @@ BEGIN
     BEGIN
         BLOCK "0c0a04b0"
         BEGIN
+            VALUE "CompanyName", "Arpamedia Broadcast Service, S.L.\0"
             VALUE "ProductName", "DATOS FEB\0"
+            VALUE "InternalName", "DATOSFEB\0"
+            VALUE "LegalCopyright", "Copyright (C) 2026 Arpamedia Broadcast Service, S.L. https://www.arpamedia.es\0"
             VALUE "FileDescription", "DATOS FEB - datos de la FEB para vMix (GT Title por TCP)\0"
             VALUE "FileVersion", APP_VER_STR "\0"
             VALUE "ProductVersion", APP_VER_STR "\0"
-            VALUE "OriginalFilename", "datosfeb.exe\0"
+            VALUE "OriginalFilename", "DATOSFEB.exe\0"
         END
     END
     BLOCK "VarFileInfo"
