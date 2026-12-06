@@ -74,7 +74,7 @@ struct Stats { bool ok = false; ws pts, tc, t2, t3, tl, reb, ast, rob, per, tap,
 // Todos los jugadores de la ficha (para los rankings); id = identificador de la foto (foto.aspx?c=id)
 struct Ficha { ws dorsal, nombre, id; int pts = 0, reb = 0, ast = 0, fal = 0; };
 struct Equipo  { ws nombre, logoId; std::vector<Jugador> quinteto; std::vector<Ficha> jugadores; Stats est; ws marcador; std::vector<ws> parciales; };
-struct Partido { Equipo local, visitante; bool enVivo = false; ws reloj; ws pabellon, ciudad, liga, temporada, fecha, hora, jornada; };
+struct Partido { Equipo local, visitante; bool enVivo = false; int cuarto = 99; ws reloj; ws pabellon, ciudad, liga, temporada, fecha, hora, jornada; };
 
 // -------------------------------------------------------------- descarga web
 static bool descargar(const ws& url, s8& out, ws& err, const ws& auth = L"") {
@@ -497,6 +497,7 @@ static HWND hInputRk, hFotos, hPrevR;                                   // pesta
 static HWND hInputEst, hPrevE;                                          // pestana ESTADISTICAS
 static HWND hInputPc, hCuarto, hPrevP;                                  // pestana PARCIALES
 static HWND hPrevI;                                                     // pestana INICIALIZAR DATOS
+static ws g_qPartido;   // numero de partido al que pertenecen los parciales guardados
 static ws g_qL[4], g_qV[4];                                             // puntos de cada cuarto guardados (vacio = sin guardar)
 static const int PAGINA[5] = { 4, 0, 3, 1, 2 };                            // pagina que abre cada boton de pestana (orden visual)
 static std::vector<HWND> g_pag[5];
@@ -778,7 +779,7 @@ static bool enviarRankings() {
     const Equipo& L = g_partido.local; const Equipo& V = g_partido.visitante;
     if (L.jugadores.empty() || V.jugadores.empty()) { log(L"La web no trae jugadores (acta sin publicar?)."); return false; }
     bool fotos = SendMessageW(hFotos, BM_GETCHECK, 0, 0) == BST_CHECKED;
-    if (fotos) log(L"Preparando fotos (la primera vez se descargan)...");
+    if (fotos && !g_silenciar) log(L"Preparando fotos (la primera vez se descargan)...");
     Envios e;
     for (int t = 0; t < 2; t++) {
         const Equipo& q = t ? V : L;
@@ -818,6 +819,7 @@ static void cargarCuartos() {
         GetPrivateProfileStringW(L"parciales", (L"loc" + std::to_wstring(i + 1)).c_str(), L"", b, 64, ini.c_str()); g_qL[i] = b;
         GetPrivateProfileStringW(L"parciales", (L"vis" + std::to_wstring(i + 1)).c_str(), L"", b, 64, ini.c_str()); g_qV[i] = b;
     }
+    GetPrivateProfileStringW(L"parciales", L"partido", L"", b, 64, ini.c_str()); g_qPartido = b;
 }
 static void actualizarPreviaP() {
     ws t = g_tiene ? (g_partido.local.nombre + L"   |   " + g_partido.visitante.nombre + L"\r\n\r\n") : ws(L"(lee la web para ver los equipos)\r\n\r\n");
@@ -987,7 +989,7 @@ static bool rellenarDesdeApi(const s8& html8, const ws& url, Partido& p, ws& err
     JsonP jp(raw); JV j = jp.val();
     const JV& hd = j["HEADER"]; const JV& teams = hd["TEAM"];
     if (teams.a.size() != 2 || j["BOXSCORE"]["TEAM"].a.size() != 2) { err = L"el partido aun no tiene datos en directo"; return false; }
-    p.enVivo = hd["statusText"].s == "IN_PROGRESS"; p.reloj = L"C" + hd["quarter"].w() + L" " + hd["time"].w();
+    p.enVivo = hd["statusText"].s == "IN_PROGRESS"; p.cuarto = p.enVivo ? atoi(hd["quarter"].s.c_str()) : 99; p.reloj = L"C" + hd["quarter"].w() + L" " + hd["time"].w();
     // quinteto inicial: sustituciones "Entra a pista" anteriores a la primera jugada del cuarto 1
     JV jk;   // jugada a jugada (solo en KeyFacts): de ahi sale el quinteto inicial
     { s8 raw2; ws e2; if (descargar(L"https://intrafeb.feb.es/LiveStats.API/api/v1/KeyFacts/" + id, raw2, e2, fromUtf8(tok))) { JsonP jp2(raw2); jk = jp2.val(); } }
@@ -1142,6 +1144,27 @@ static void detectarEntradas() {
     }
 }
 
+// Parciales automaticos: cada lectura de la web guarda los cuartos ya terminados (los anteriores al cuarto en juego; todos si
+// el partido ha acabado). Si cambia el partido (otra URL) se borran los de antes. Si hay cambios y "Enviar a vMix al leer" esta activo, reenvia.
+static void autoGuardarCuartos() {
+    ws id; { size_t e = g_url.size(); while (e > 0 && !iswdigit(g_url[e - 1])) e--; size_t b = e; while (b > 0 && iswdigit(g_url[b - 1])) b--; id = g_url.substr(b, e - b); }
+    bool cambio = false;
+    if (!id.empty() && g_qPartido != id) {
+        for (int i = 0; i < 4; i++) { if (!g_qL[i].empty() || !g_qV[i].empty()) cambio = true; g_qL[i].clear(); g_qV[i].clear(); }
+        g_qPartido = id; WritePrivateProfileStringW(L"parciales", L"partido", id.c_str(), iniPath().c_str());
+    }
+    const auto& pl = g_partido.local.parciales; const auto& pv = g_partido.visitante.parciales;
+    for (int i = 0; i < 4 && i < (int)pl.size() && i < (int)pv.size(); i++) {
+        if (i + 1 >= g_partido.cuarto || pl[i].empty() || pv[i].empty()) continue;   // cuarto en juego: aun no es definitivo
+        if (g_qL[i] != pl[i] || g_qV[i] != pv[i]) {
+            g_qL[i] = pl[i]; g_qV[i] = pv[i]; cambio = true;
+            log(L"Cuarto " + std::to_wstring(i + 1) + L" terminado: " + pl[i] + L" - " + pv[i]);
+        }
+    }
+    if (!cambio) return;
+    guardarCuartos(); actualizarPreviaP();
+    if (hAuto && SendMessageW(hAuto, BM_GETCHECK, 0, 0) == BST_CHECKED) enviarParciales();
+}
 static void actualizarTitulo() {   // el titulo avisa cuando el partido esta en juego
     ws t = ws(APP_NAME_WSTR) + L"  v" + APP_VER_WSTR;
     if (g_tiene && g_partido.enVivo) t += L"   \u25CF EN DIRECTO  " + g_partido.reloj;
@@ -1162,7 +1185,7 @@ static bool leerWeb(bool silencio) {
         else if (!silencio) log(L"AVISO: sin datos en directo: " + e2);
     }
     g_partido = p; g_tiene = true; g_html8 = html; g_url = url;
-    actualizarPrevia(); actualizarPreviaP(); actualizarTitulo();
+    actualizarPrevia(); actualizarTitulo(); autoGuardarCuartos(); actualizarPreviaP();
     if (silencio) return true;
     log(L"OK: " + p.local.nombre + L" (" + std::to_wstring(p.local.quinteto.size()) + L" titulares, " + std::to_wstring(p.local.jugadores.size()) +
         L" jugadores) vs " + p.visitante.nombre + L" (" + std::to_wstring(p.visitante.quinteto.size()) + L" titulares, " +
@@ -1418,7 +1441,7 @@ static LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         mk(L"BUTTON", L"Detectar entradas", BS_PUSHBUTTON, 300, y - 2, 120, 28, h, ID_BTN_DETECT);
         mk(L"BUTTON", L"Leer web", BS_PUSHBUTTON, 428, y - 2, 95, 28, h, ID_BTN_LEER);
         hTema = mk(L"BUTTON", L"Modo oscuro", BS_PUSHBUTTON, 530, y - 2, 100, 28, h, ID_BTN_TEMA);
-        hAuto = mk(L"BUTTON", L"Enviar a vMix al leer (pestaña activa)", BS_AUTOCHECKBOX, 10, 92, 290, 22, h, ID_AUTO);
+        hAuto = mk(L"BUTTON", L"Enviar a vMix al leer (y en directo, todo)", BS_AUTOCHECKBOX, 10, 92, 290, 22, h, ID_AUTO);
         hLive = mk(L"BUTTON", L"Si está en juego, actualizar cada 10 s", BS_AUTOCHECKBOX, 316, 92, 314, 22, h, ID_LIVE);
 
         // ---- pestanas
@@ -1566,7 +1589,13 @@ static LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             if (ocupado || !g_tiene || !g_partido.enVivo) return 0;   // todas las pestanas se actualizan
             if (SendMessageW(hLive, BM_GETCHECK, 0, 0) != BST_CHECKED) return 0;
             ocupado = true; g_silenciar = true;
-            if (SendMessageW(hAuto, BM_GETCHECK, 0, 0) == BST_CHECKED) enviarPestanaActiva(true, true); else leerWeb(true);
+            if (SendMessageW(hAuto, BM_GETCHECK, 0, 0) == BST_CHECKED) {
+                // en directo se refrescan todos los grafismos que cambian durante el partido, este o no abierta su pestana
+                if (leerWeb(true)) {
+                    enviarEstadisticas(); enviarRankings(); enviarParciales();
+                    if (g_tab == 0) enviarQuintetos(); else if (g_tab == 4) inicializarDatos();
+                }
+            } else leerWeb(true);
             g_silenciar = false; ocupado = false;
         }
         return 0;

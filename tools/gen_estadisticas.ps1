@@ -92,9 +92,9 @@ for ($i=$NROWS; $i -ge 1; $i--) {
     Add-TB "R$n LAB" 810  $y 300 $ROW_H $labels[$i-1] 'Bold' 26 'Center' '#FF000000'
 }
 Add-TB 'PIE'        ($X0+20) $FOOT_Y ($W-40) $FOOT_H 'PARCIALES  00-00  /  00-00  /  00-00  /  00-00' 'Medium' 30 'Left' '#FF000000'
-Add-TB 'EQUIPO VIS' 1015 $BAR_Y 430 $BAR_H 'EQUIPO VISITANTE' 'Bold' 40 'Right' '#FFFFFFFF'
+Add-TB 'EQUIPO VIS' 1085 $BAR_Y 360 $BAR_H 'EQUIPO VISITANTE' 'Bold' 40 'Right' '#FFFFFFFF'
 Add-TB 'MARCADOR'   860  $BAR_Y 200 $BAR_H '00 - 00' 'Bold' 44 'Center' '#FFFF6B00'
-Add-TB 'EQUIPO LOC' ($X0+15) $BAR_Y 430 $BAR_H 'EQUIPO LOCAL' 'Bold' 40 'Left' '#FFFFFFFF'
+Add-TB 'EQUIPO LOC' ($X0+15) $BAR_Y 360 $BAR_H 'EQUIPO LOCAL' 'Bold' 40 'Left' '#FFFFFFFF'
 Add-TB 'CABECERA1'  ($X0+15+$wCab) ($HDR_Y) 360 $HDR_H 'DEL PARTIDO' 'Bold' 38 'Left' '#FF000000'
 Add-TB 'CABECERA'   ($X0+15) ($HDR_Y) ($wCab+10) $HDR_H 'ESTADÍSTICAS' 'Thin' 38 'Left' '#FF000000'
 

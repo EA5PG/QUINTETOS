@@ -6,7 +6,10 @@ Formato de versión: MAYOR.MENOR.PARCHE (la versión se define en `version.h`).
 - Partidos en directo: si la ficha estática no trae jugadores ni parciales (partido en juego), la app lee las estadísticas en vivo de la FEB (la misma API de solo lectura que usa la pestaña Directo de la web, con el token público de la propia página). Quintetos, rankings, estadísticas y parciales por cuarto funcionan durante el partido. El quinteto inicial se deduce de las sustituciones de entrada al comienzo del cuarto 1.
 - Los botones Enviar (quinteto, rankings, estadísticas) y INICIALIZAR DATOS leen la web en el momento de pulsarlos. Nueva casilla "Si está en juego, actualizar cada 10 s": si el partido está en directo se relee cada 10 s (y se reenvía a vMix si "Enviar a vMix al leer" está activo). El título de la ventana muestra EN DIRECTO con el cuarto y el reloj.
 - La actualización cada 10 s en directo funciona en todas las pestañas (también PARCIALES, que muestra el cuarto en juego, e INICIALIZAR DATOS). La jornada se busca una sola vez.
+- PARCIALES se rellena solo desde la web: cada lectura (y cada 10 s en directo) guarda los cuartos ya terminados y, con "Enviar a vMix al leer" activo, reenvía el grafismo. Al cambiar de partido se borran los parciales del anterior.
+- En directo, con "Enviar a vMix al leer" activo, cada 10 s se reenvían ESTADÍSTICAS, RANKINGS y PARCIALES aunque su pestaña no sea la abierta (antes solo se enviaba la pestaña activa).
 - Una ficha sin tablas de jugadores ya no es un error: INICIALIZAR DATOS y PARCIALES siguen funcionando.
+- 10_ESTADISTICAS: los nombres de equipo (EQUIPO LOC/VIS) son ahora más estrechos (360 px en vez de 430) para dejar más separación con el marcador; los nombres largos se reducen para caber.
 
 ## 2.2.0
 - Nueva primera pestaña INICIALIZAR DATOS: lee todos los grafismos del proyecto de vMix y rellena el nombre de cada equipo (EQUIPO LOC/VIS, NOMB EQUI..., o campos que pongan EQUIPO LOCAL/EQUIPO VISITANTE) y el escudo donde haya campos ESCUDO LOC/VIS (p. ej. MATCH ID). Los escudos se bajan de la web a la carpeta escudos y se borran al cerrar.
