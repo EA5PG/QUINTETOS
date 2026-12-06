@@ -17,6 +17,8 @@
 #include <ws2tcpip.h>
 #include <commctrl.h>
 #include <shellapi.h>
+#include <dwmapi.h>
+#include <uxtheme.h>
 #include <string>
 #include <vector>
 #include <cstdio>
@@ -28,6 +30,9 @@
 #pragma comment(lib, "user32.lib")
 #pragma comment(lib, "gdi32.lib")
 #pragma comment(lib, "shell32.lib")
+#pragma comment(lib, "dwmapi.lib")
+#pragma comment(lib, "advapi32.lib")
+#pragma comment(lib, "uxtheme.lib")
 
 typedef std::wstring ws;
 typedef std::string  s8;
@@ -368,7 +373,7 @@ static bool tieneCampo(const InputInfo& in, const std::vector<ws>& campos) {
 
 // ----------------------------------------------------------------------- GUI
 enum {
-    ID_URL = 100, ID_HOST, ID_PORT, ID_INPUT, ID_FMT, ID_AUTO, ID_BTN_DETECT,
+    ID_URL = 100, ID_HOST, ID_PORT, ID_INPUT, ID_FMT, ID_AUTO, ID_BTN_DETECT, ID_BTN_TEMA,
     ID_BTN_LEER, ID_BTN_ENVIAR, ID_LOG,
     ID_FLOC, ID_FVIS, ID_FNLOC, ID_FNVIS
 };
@@ -399,6 +404,12 @@ static ws iniPath() {
     ws s = p; size_t k = s.find_last_of(L'\\');
     return s.substr(0, k + 1) + L"quintetos.ini";
 }
+static bool g_dark = false;
+static bool sistemaOscuro() {
+    DWORD v = 1, sz = sizeof(v);
+    RegGetValueW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize", L"AppsUseLightTheme", RRF_RT_REG_DWORD, nullptr, &v, &sz);
+    return v == 0;
+}
 static void cargarIni() {
     ws ini = iniPath(); wchar_t b[2048];
     GetPrivateProfileStringW(L"cfg", L"url", L"https://www.feb.es/competiciones/partido/2535806", b, 2048, ini.c_str()); SetWindowTextW(hUrl, b);
@@ -411,6 +422,7 @@ static void cargarIni() {
     GetPrivateProfileStringW(L"cfg", L"campo_equipo_visit", L"NOMB EQUI VIS", b, 2048, ini.c_str()); SetWindowTextW(hFNVis, b);
     SendMessageW(hFmt, CB_SETCURSEL, GetPrivateProfileIntW(L"cfg", L"formato", 1, ini.c_str()), 0);
     SendMessageW(hAuto, BM_SETCHECK, GetPrivateProfileIntW(L"cfg", L"auto", 0, ini.c_str()) ? BST_CHECKED : BST_UNCHECKED, 0);
+    g_dark = GetPrivateProfileIntW(L"cfg", L"tema", sistemaOscuro() ? 1 : 0, ini.c_str()) == 1;
 }
 static void guardarIni() {
     ws ini = iniPath();
@@ -424,6 +436,7 @@ static void guardarIni() {
     WritePrivateProfileStringW(L"cfg", L"campo_equipo_visit", getText(hFNVis).c_str(), ini.c_str());
     WritePrivateProfileStringW(L"cfg", L"formato", std::to_wstring((int)SendMessageW(hFmt, CB_GETCURSEL, 0, 0)).c_str(), ini.c_str());
     WritePrivateProfileStringW(L"cfg", L"auto", SendMessageW(hAuto, BM_GETCHECK, 0, 0) == BST_CHECKED ? L"1" : L"0", ini.c_str());
+    WritePrivateProfileStringW(L"cfg", L"tema", g_dark ? L"1" : L"0", ini.c_str());
 }
 
 static void actualizarPrevia() {
@@ -533,8 +546,67 @@ static HWND mk(const wchar_t* cls, const wchar_t* txt, DWORD st, int x, int y, i
     return c;
 }
 
+// ------------------------------------------------------------------ tema claro / oscuro
+static HBRUSH g_brBg = nullptr, g_brEdit = nullptr;
+static HWND hTema = nullptr;
+static const COLORREF DK_BG = RGB(32, 32, 32), DK_EDIT = RGB(48, 48, 48), DK_TXT = RGB(235, 235, 235);
+
+static BOOL CALLBACK temaHijo(HWND c, LPARAM) {
+    wchar_t cls[32]; GetClassNameW(c, cls, 32);
+    const wchar_t* t = nullptr;
+    if (g_dark) t = (!_wcsicmp(cls, L"Button")) ? L"DarkMode_Explorer" : L"DarkMode_CFD";
+    if (!_wcsicmp(cls, L"Static")) return TRUE;
+    if (!_wcsicmp(cls, L"Button")) {   // botones normales: dibujados a mano en modo oscuro
+        LONG_PTR st = GetWindowLongPtrW(c, GWL_STYLE);
+        DWORD tipo = (DWORD)st & BS_TYPEMASK;
+        if (tipo == BS_PUSHBUTTON || tipo == BS_OWNERDRAW) {
+            SetWindowLongPtrW(c, GWL_STYLE, (st & ~(LONG_PTR)BS_TYPEMASK) | (g_dark ? BS_OWNERDRAW : BS_PUSHBUTTON));
+            return TRUE;
+        }
+    }
+    SetWindowTheme(c, t, nullptr);
+    return TRUE;
+}
+static void aplicarTema(HWND w) {
+    HBRUSH oldBg = g_brBg, oldEd = g_brEdit;
+    g_brBg = CreateSolidBrush(g_dark ? DK_BG : GetSysColor(COLOR_BTNFACE));
+    g_brEdit = CreateSolidBrush(g_dark ? DK_EDIT : RGB(255, 255, 255));
+    BOOL d = g_dark;
+    DwmSetWindowAttribute(w, 20 /*DWMWA_USE_IMMERSIVE_DARK_MODE*/, &d, sizeof(d));
+    SetClassLongPtrW(w, GCLP_HBRBACKGROUND, (LONG_PTR)g_brBg);
+    EnumChildWindows(w, temaHijo, 0);
+    SetWindowTextW(hTema, g_dark ? L"Modo claro" : L"Modo oscuro");
+    RedrawWindow(w, nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN | RDW_FRAME);
+    if (oldBg) DeleteObject(oldBg);
+    if (oldEd) DeleteObject(oldEd);
+}
+
 static LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     switch (m) {
+    case WM_DRAWITEM: {
+        DRAWITEMSTRUCT* d = (DRAWITEMSTRUCT*)l;
+        if (d->CtlType != ODT_BUTTON) break;
+        bool down = d->itemState & ODS_SELECTED;
+        HBRUSH b = CreateSolidBrush(down ? RGB(90, 90, 90) : RGB(64, 64, 64));
+        FillRect(d->hDC, &d->rcItem, b); DeleteObject(b);
+        HBRUSH fr = CreateSolidBrush(RGB(110, 110, 110));
+        FrameRect(d->hDC, &d->rcItem, fr); DeleteObject(fr);
+        wchar_t t[64]; GetWindowTextW(d->hwndItem, t, 64);
+        SetBkMode(d->hDC, TRANSPARENT); SetTextColor(d->hDC, DK_TXT);
+        SelectObject(d->hDC, GetStockObject(DEFAULT_GUI_FONT));
+        DrawTextW(d->hDC, t, -1, &d->rcItem, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+        if (d->itemState & ODS_FOCUS) { RECT f = d->rcItem; InflateRect(&f, -3, -3); DrawFocusRect(d->hDC, &f); }
+        return TRUE;
+    }
+    case WM_CTLCOLORSTATIC: case WM_CTLCOLOREDIT: case WM_CTLCOLORLISTBOX: case WM_CTLCOLORBTN:
+        if (g_dark && g_brBg) {
+            HDC dc = (HDC)w;
+            bool edit = (m != WM_CTLCOLORSTATIC && m != WM_CTLCOLORBTN) || (HWND)l == hPrev || (HWND)l == hLog;
+            SetTextColor(dc, DK_TXT);
+            SetBkColor(dc, edit ? DK_EDIT : DK_BG);
+            return (LRESULT)(edit ? g_brEdit : g_brBg);
+        }
+        break;
     case WM_CREATE: {
         int y = 10;
         mk(L"STATIC", L"URL del partido FEB:", 0, 10, y, 200, 18, h, 0);
@@ -568,6 +640,7 @@ static LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         y += 34;
         mk(L"BUTTON", L"1. Leer web", BS_PUSHBUTTON, 10, y, 150, 32, h, ID_BTN_LEER);
         mk(L"BUTTON", L"2. Enviar a vMix", BS_PUSHBUTTON, 170, y, 150, 32, h, ID_BTN_ENVIAR);
+        hTema = mk(L"BUTTON", L"Modo oscuro", BS_PUSHBUTTON, 450, y, 120, 32, h, ID_BTN_TEMA);
         y += 42;
         mk(L"STATIC", L"Vista previa del quinteto:", 0, 10, y, 200, 18, h, 0);
         hPrev = mk(L"EDIT", L"", ES_MULTILINE | ES_READONLY | WS_VSCROLL, 10, y + 18, 560, 160, h, 0, WS_EX_CLIENTEDGE);
@@ -575,6 +648,7 @@ static LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         mk(L"STATIC", L"Registro:", 0, 10, y, 200, 18, h, 0);
         hLog = mk(L"EDIT", L"", ES_MULTILINE | ES_READONLY | WS_VSCROLL, 10, y + 18, 560, 110, h, ID_LOG, WS_EX_CLIENTEDGE);
         cargarIni();
+        aplicarTema(h);
         return 0;
     }
     case WM_COMMAND:
@@ -582,6 +656,11 @@ static LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         case ID_BTN_LEER:
             leerWeb();
             if (g_tiene && SendMessageW(hAuto, BM_GETCHECK, 0, 0) == BST_CHECKED) { enviarVmix(); }
+            return 0;
+        case ID_BTN_TEMA:
+            g_dark = !g_dark;
+            aplicarTema(h);
+            guardarIni();
             return 0;
         case ID_BTN_DETECT:
             detectarEntradas();

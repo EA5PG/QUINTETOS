@@ -2,6 +2,9 @@
 
 Formato de versión: MAYOR.MENOR.PARCHE (la versión se define en `version.h`).
 
+## 1.3.0
+- Modo oscuro / modo claro con botón en la ventana (barra de título incluida). Por defecto sigue el tema de Windows y se recuerda en quintetos.ini.
+
 ## 1.2.1
 - Corregido: con vMix real fallaba "No se pudo leer el proyecto (XML)". vMix envía un saludo al conectar que se confundía con la respuesta a los comandos.
 
