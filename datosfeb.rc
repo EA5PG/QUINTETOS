@@ -16,11 +16,11 @@ BEGIN
     BEGIN
         BLOCK "0c0a04b0"
         BEGIN
-            VALUE "ProductName", "Quintetos FEB -> vMix\0"
-            VALUE "FileDescription", "Quintetos FEB a vMix (GT Title por TCP)\0"
+            VALUE "ProductName", "DATOS FEB\0"
+            VALUE "FileDescription", "DATOS FEB - datos de la FEB para vMix (GT Title por TCP)\0"
             VALUE "FileVersion", APP_VER_STR "\0"
             VALUE "ProductVersion", APP_VER_STR "\0"
-            VALUE "OriginalFilename", "quintetos.exe\0"
+            VALUE "OriginalFilename", "datosfeb.exe\0"
         END
     END
     BLOCK "VarFileInfo"

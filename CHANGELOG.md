@@ -2,6 +2,33 @@
 
 Formato de versión: MAYOR.MENOR.PARCHE (la versión se define en `version.h`).
 
+## 2.3.0
+- Partidos en directo: si la ficha estática no trae jugadores ni parciales (partido en juego), la app lee las estadísticas en vivo de la FEB (la misma API de solo lectura que usa la pestaña Directo de la web, con el token público de la propia página). Quintetos, rankings, estadísticas y parciales por cuarto funcionan durante el partido. El quinteto inicial se deduce de las sustituciones de entrada al comienzo del cuarto 1.
+- Los botones Enviar (quinteto, rankings, estadísticas) y INICIALIZAR DATOS leen la web en el momento de pulsarlos. Nueva casilla "Si está en juego, actualizar cada 10 s": si el partido está en directo se relee cada 10 s (y se reenvía a vMix si "Enviar a vMix al leer" está activo). El título de la ventana muestra EN DIRECTO con el cuarto y el reloj.
+- La actualización cada 10 s en directo funciona en todas las pestañas (también PARCIALES, que muestra el cuarto en juego, e INICIALIZAR DATOS). La jornada se busca una sola vez.
+- Una ficha sin tablas de jugadores ya no es un error: INICIALIZAR DATOS y PARCIALES siguen funcionando.
+
+## 2.2.0
+- Nueva primera pestaña INICIALIZAR DATOS: lee todos los grafismos del proyecto de vMix y rellena el nombre de cada equipo (EQUIPO LOC/VIS, NOMB EQUI..., o campos que pongan EQUIPO LOCAL/EQUIPO VISITANTE) y el escudo donde haya campos ESCUDO LOC/VIS (p. ej. MATCH ID). Los escudos se bajan de la web a la carpeta escudos y se borran al cerrar.
+- INICIALIZAR DATOS también rellena pabellón, ciudad, número de jornada (se busca en el calendario de la FEB), fecha, hora, liga y temporada en cualquier grafismo con campos de ese nombre (MATCH ID: PABELLON-CIUDAD, NUMERO JORNADA).
+- Los splash de arranque y de cierre usan la paleta (gris #232427, naranja #FF6B00) y la tipografía Ciutadella de los grafismos.
+- Al arrancar, si el equipo no tiene la tipografía Ciutadella la instala desde la carpeta fuentes (solo para el usuario actual, sin permisos de administrador). Las fuentes no se suben al repositorio (licencia Emtype).
+
+## 2.1.0
+- Nueva pestaña PARCIALES (justo después de QUINTETOS) para el grafismo 09_PUNTOS_CUARTOS: al acabar cada cuarto lee la web, guarda los puntos de ese cuarto de cada equipo (se conservan en datosfeb.ini) y envía el grafismo con los cuartos y el total acumulados. Botón Reiniciar para un partido nuevo.
+- Al cerrar la app aparece una barra de limpieza: borra las fotos de jugadores (carpeta fotos), los parciales guardados, la URL del partido y el archivo de pruebas, para que no quede nada residual en el siguiente partido. Reiniciar parciales también actualiza el grafismo.
+
+## 2.0.0
+- La aplicación pasa a llamarse **DATOS FEB** (datosfeb.exe), con pestañas: QUINTETOS, RANKINGS y ESTADÍSTICAS.
+- Nueva pestaña RANKINGS: los 3 mejores por equipo en puntos, rebotes, asistencias y faltas, con foto del jugador (carpeta `fotos`) y nuevo grafismo `11_RANKINGS.gtzip` (`tools/gen_rankings.ps1`).
+- Estadísticas separadas de quintetos en su propia pestaña; los porcentajes ya no se truncan: se muestran con los decimales de la web (p. ej. 54,8%).
+- Rankings animado fila a fila y las fotos entran después, con la tabla ya construida (11_RANKINGS, 6,4 s). Interfaz con la paleta (naranja #FF6B00, gris #232427, #F1F1EF) y la tipografía Ciutadella de los grafismos.
+
+## 1.4.0
+- Nuevo grafismo `10_ESTADISTICAS.gtzip` (carpeta `grafismos`): estadísticas de equipo (puntos, TC, T2, T3, TL, rebotes, asistencias, robos, pérdidas, tapones, faltas, valoración) en la línea gráfica de la serie, con la misma animación.
+- Nuevo botón "3. Enviar estadísticas" y selector de entrada propio. Los datos salen de la fila de totales de las tablas de la ficha, el marcador y los parciales por cuarto.
+- `tools/gen_estadisticas.ps1` regenera el .gtzip.
+
 ## 1.3.0
 - Modo oscuro / modo claro con botón en la ventana (barra de título incluida). Por defecto sigue el tema de Windows y se recuerda en quintetos.ini.
 
