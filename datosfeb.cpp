@@ -1318,6 +1318,7 @@ static void aplicarTema(HWND w) {
     SetClassLongPtrW(w, GCLP_HBRBACKGROUND, (LONG_PTR)g_brBg);
     EnumChildWindows(w, temaHijo, 0);
     SetWindowTextW(hTema, g_dark ? L"Modo claro" : L"Modo oscuro");
+    DrawMenuBar(w);   // la barra de menu cambia con el tema
     RedrawWindow(w, nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN | RDW_FRAME);
     if (oldBg) DeleteObject(oldBg);
     if (oldEd) DeleteObject(oldEd);
@@ -1599,8 +1600,44 @@ static bool instalarYReiniciar() {
     return true;
 }
 
+// ---- barra de menu oscura (mensajes no documentados de uxtheme, los usa el propio Explorer): sin esto la barra "Acerca de" sale blanca en modo oscuro
+#define WM_UAHDRAWMENU     0x0091
+#define WM_UAHDRAWMENUITEM 0x0092
+struct UAHMENU { HMENU hmenu; HDC hdc; DWORD dwFlags; };
+struct UAHDRAWMENUITEM { DRAWITEMSTRUCT dis; UAHMENU um; int iPosition; };
+static RECT barraMenuRect(HWND h) {
+    MENUBARINFO mbi = { sizeof(mbi) }; GetMenuBarInfo(h, OBJID_MENU, 0, &mbi);
+    RECT wr; GetWindowRect(h, &wr); RECT rc = mbi.rcBar; OffsetRect(&rc, -wr.left, -wr.top); return rc;
+}
+static void lineaBajoMenu(HWND h) {   // la linea clara de 1 px que el sistema pinta justo debajo de la barra
+    RECT cl; GetClientRect(h, &cl); MapWindowPoints(h, nullptr, (POINT*)&cl, 2);
+    RECT wr; GetWindowRect(h, &wr); OffsetRect(&cl, -wr.left, -wr.top);
+    RECT ln = cl; ln.bottom = ln.top; ln.top--;
+    HDC dc = GetWindowDC(h); HBRUSH b = CreateSolidBrush(GT_DARK); FillRect(dc, &ln, b); DeleteObject(b); ReleaseDC(h, dc);
+}
+
 static LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     switch (m) {
+    case WM_UAHDRAWMENU:
+        if (!g_dark) break;
+        { UAHMENU* u = (UAHMENU*)l; RECT rc = barraMenuRect(h); HBRUSH b = CreateSolidBrush(GT_DARK); FillRect(u->hdc, &rc, b); DeleteObject(b); }
+        return TRUE;
+    case WM_UAHDRAWMENUITEM:
+        if (!g_dark) break;
+        {
+            UAHDRAWMENUITEM* u = (UAHDRAWMENUITEM*)l;
+            bool activo = (u->dis.itemState & (ODS_HOTLIGHT | ODS_SELECTED)) != 0;
+            HBRUSH b = CreateSolidBrush(activo ? RGB(70, 71, 75) : GT_DARK); FillRect(u->um.hdc, &u->dis.rcItem, b); DeleteObject(b);
+            wchar_t t[64] = {}; GetMenuStringW(u->um.hmenu, u->iPosition, t, 64, MF_BYPOSITION);
+            SetBkMode(u->um.hdc, TRANSPARENT); SetTextColor(u->um.hdc, RGB(255, 255, 255));
+            DrawTextW(u->um.hdc, t, -1, &u->dis.rcItem, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_HIDEPREFIX);
+        }
+        return TRUE;
+    case WM_NCPAINT: case WM_NCACTIVATE: {
+        LRESULT r = DefWindowProcW(h, m, w, l);
+        if (g_dark) lineaBajoMenu(h);
+        return r;
+    }
     case WM_DRAWITEM: {
         DRAWITEMSTRUCT* d = (DRAWITEMSTRUCT*)l;
         if (d->CtlType != ODT_BUTTON) break;

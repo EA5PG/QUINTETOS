@@ -2,6 +2,9 @@
 
 Formato de versión: MAYOR.MENOR.PARCHE (la versión se define en `version.h`).
 
+## 2.3.1
+- La barra de menú (Acerca de) ahora también es oscura en modo oscuro.
+
 ## 2.3.0
 - Partidos en directo: si la ficha estática no trae jugadores ni parciales (partido en juego), la app lee las estadísticas en vivo de la FEB (la misma API de solo lectura que usa la pestaña Directo de la web, con el token público de la propia página). Quintetos, rankings, estadísticas y parciales por cuarto funcionan durante el partido. El quinteto inicial se deduce de las sustituciones de entrada al comienzo del cuarto 1.
 - Los botones Enviar (quinteto, rankings, estadísticas) y INICIALIZAR DATOS leen la web en el momento de pulsarlos. Nueva casilla "Si está en juego, actualizar cada 10 s": si el partido está en directo se relee cada 10 s (y se reenvía a vMix si "Enviar a vMix al leer" está activo). El título de la ventana muestra EN DIRECTO con el cuarto y el reloj.
@@ -52,4 +55,5 @@ Formato de versión: MAYOR.MENOR.PARCHE (la versión se define en `version.h`).
 ## 1.0.0
 - Lectura del quinteto inicial desde la web de la FEB (columna I = `*`).
 - Envío por TCP (puerto 8099) a los textos del GT Title en vMix.
+
 
