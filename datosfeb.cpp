@@ -40,6 +40,7 @@
 #pragma comment(lib, "gdiplus.lib")
 #pragma comment(lib, "shlwapi.lib")
 #pragma comment(lib, "uxtheme.lib")
+#pragma comment(lib, "version.lib")
 
 typedef std::wstring ws;
 typedef std::string  s8;
@@ -489,9 +490,10 @@ enum {
     ID_INPUT, ID_FMT, ID_FLOC, ID_FVIS, ID_FNLOC, ID_FNVIS, ID_BTN_ENVIAR,
     ID_INPUTRK, ID_FOTOS, ID_BTN_RANK,
     ID_INPUTEST, ID_BTN_ESTAD,
-    ID_INPUTPC, ID_CUARTO, ID_BTN_CUARTO, ID_BTN_REINI, ID_BTN_INIT, ID_LIVE
+    ID_INPUTPC, ID_CUARTO, ID_BTN_CUARTO, ID_BTN_REINI, ID_BTN_INIT, ID_LIVE,
+    ID_BTN_NUEVA, ID_ACERCA
 };
-static HWND hUrl, hHost, hPort, hAuto, hLive, hLog, hTema;
+static HWND hUrl, hHost, hPort, hAuto, hLive, hLog, hTema, hNueva;
 static HWND hInput, hFmt, hFLoc, hFVis, hFNLoc, hFNVis, hPrevQ;         // pestana QUINTETOS
 static HWND hInputRk, hFotos, hPrevR;                                   // pestana RANKINGS
 static HWND hInputEst, hPrevE;                                          // pestana ESTADISTICAS
@@ -1327,7 +1329,7 @@ static void dibujarBoton(DRAWITEMSTRUCT* d) {
     bool sel = tab && PAGINA[id - ID_TAB0] == g_tab;
     bool down = d->itemState & ODS_SELECTED;
     wchar_t t[64]; GetWindowTextW(d->hwndItem, t, 64);
-    bool prim = !tab && !wcsncmp(t, L"Enviar", 6);
+    bool prim = !tab && (id == ID_BTN_NUEVA || !wcsncmp(t, L"Enviar", 6));
     COLORREF fondo, texto, borde;
     if (tab) {
         fondo = sel ? (g_dark ? RGB(56, 57, 61) : RGB(255, 255, 255)) : (g_dark ? RGB(45, 46, 50) : RGB(222, 223, 223));
@@ -1411,6 +1413,193 @@ static void splashCerrar(Splash& s) {
     DeleteObject(s.bg); DeleteObject(s.fTitulo); DeleteObject(s.fPeq);
 }
 
+// ------------------------------------------------------------------ acerca de + licencia
+static const wchar_t* WEB_ARPAMEDIA = L"https://www.arpamedia.es";
+static const wchar_t* TXT_LICENCIA =
+    L"LICENCIA DE USO Y DISTRIBUCIÓN LIBRE, SIN MODIFICACIÓN NI VENTA\r\n\r\n"
+    L"Copyright © 2026 Arpamedia Broadcast Service, S.L. Todos los derechos reservados.\r\n\r\n"
+    L"DATOS FEB (el \"Programa\") se ofrece de forma gratuita. Se permite usarlo y redistribuir copias exactas e íntegras del mismo, sin coste, con estas condiciones:\r\n\r\n"
+    L"1. NO MODIFICACIÓN. No está permitido modificar el Programa, su código, sus recursos ni sus grafismos, ni crear obras derivadas, ni descompilarlo, desensamblarlo o aplicarle ingeniería inversa, salvo en lo que la ley permita expresamente.\r\n\r\n"
+    L"2. NO VENTA. No está permitido vender, alquilar, sublicenciar ni cobrar por el Programa o por su distribución, ni incluirlo en un producto o servicio de pago.\r\n\r\n"
+    L"3. ATRIBUCIÓN. Toda copia debe conservar este aviso de licencia y la mención a Arpamedia Broadcast Service, S.L.\r\n\r\n"
+    L"4. DATOS Y MARCAS. Los datos, nombres, escudos y fotografías que el Programa lee de la web de la FEB pertenecen a sus titulares; el Programa no está afiliado ni respaldado por la FEB. La tipografía Ciutadella tiene su propia licencia.\r\n\r\n"
+    L"5. SIN GARANTÍA. El Programa se entrega \"tal cual\", sin garantía de ningún tipo. En ningún caso Arpamedia Broadcast Service, S.L. será responsable de los daños derivados de su uso.\r\n\r\n"
+    L"6. Cualquier uso distinto de los anteriores requiere autorización escrita de Arpamedia Broadcast Service, S.L.";
+
+struct AcercaDat { HBRUSH bg, ed; HFONT fT, fN, fB, fL; bool fin; };
+static LRESULT CALLBACK AcercaProc(HWND h, UINT m, WPARAM w, LPARAM l) {
+    AcercaDat* a = (AcercaDat*)GetWindowLongPtrW(h, GWLP_USERDATA);
+    switch (m) {
+    case WM_ERASEBKGND: { if (!a) break; RECT rc; GetClientRect(h, &rc); FillRect((HDC)w, &rc, a->bg); return 1; }
+    case WM_CTLCOLORSTATIC: case WM_CTLCOLOREDIT: {
+        if (!a) break;
+        HDC dc = (HDC)w; int id = GetDlgCtrlID((HWND)l);
+        SetBkMode(dc, id == 11 ? OPAQUE : TRANSPARENT);
+        if (id == 11) { SetTextColor(dc, RGB(241, 241, 239)); SetBkColor(dc, RGB(45, 46, 50)); return (LRESULT)a->ed; }
+        SetTextColor(dc, id == 10 ? ORANGE : RGB(255, 255, 255));
+        return (LRESULT)a->bg;
+    }
+    case WM_SETCURSOR:
+        if ((HWND)w == GetDlgItem(h, 10)) { SetCursor(LoadCursor(nullptr, IDC_HAND)); return TRUE; }
+        break;
+    case WM_DRAWITEM: {
+        DRAWITEMSTRUCT* d = (DRAWITEMSTRUCT*)l;
+        HBRUSH b = CreateSolidBrush((d->itemState & ODS_SELECTED) ? RGB(210, 85, 0) : ORANGE); FillRect(d->hDC, &d->rcItem, b); DeleteObject(b);
+        SetBkMode(d->hDC, TRANSPARENT); SetTextColor(d->hDC, RGB(255, 255, 255));
+        HGDIOBJ o = SelectObject(d->hDC, a->fB); DrawTextW(d->hDC, L"Cerrar", -1, &d->rcItem, DT_CENTER | DT_VCENTER | DT_SINGLELINE); SelectObject(d->hDC, o);
+        return TRUE;
+    }
+    case WM_COMMAND:
+        if (LOWORD(w) == 10) { ShellExecuteW(h, L"open", WEB_ARPAMEDIA, nullptr, nullptr, SW_SHOWNORMAL); return 0; }
+        if (LOWORD(w) == 12 || LOWORD(w) == IDCANCEL) { DestroyWindow(h); return 0; }
+        break;
+    case WM_CLOSE: DestroyWindow(h); return 0;
+    case WM_DESTROY: if (a) a->fin = true; return 0;
+    }
+    return DefWindowProcW(h, m, w, l);
+}
+static void acercaDe(HWND owner) {
+    HINSTANCE hi = GetModuleHandleW(nullptr);
+    AcercaDat a = {};
+    a.bg = CreateSolidBrush(GT_DARK); a.ed = CreateSolidBrush(RGB(45, 46, 50));
+    bool cd = false; { HDC dc = GetDC(nullptr); EnumFontFamiliesW(dc, L"Ciutadella Medium", _hayFuente, (LPARAM)&cd); ReleaseDC(nullptr, dc); }
+    auto fnt = [&](int hh, int peso, const wchar_t* ciu, bool sub) { return CreateFontW(-hh, 0, 0, 0, peso, 0, sub, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, cd ? ciu : L"Segoe UI"); };
+    a.fT = fnt(30, FW_BOLD, L"Ciutadella Bold", false); a.fN = fnt(16, FW_NORMAL, L"Ciutadella Medium", false);
+    a.fB = fnt(16, FW_BOLD, L"Ciutadella SemiBold", false); a.fL = fnt(16, FW_NORMAL, L"Ciutadella Medium", true);
+    WNDCLASSW wc = {}; wc.lpfnWndProc = AcercaProc; wc.hInstance = hi; wc.hCursor = LoadCursor(nullptr, IDC_ARROW); wc.lpszClassName = L"DatosFEBAcerca";
+    RegisterClassW(&wc);   // si ya esta registrada, falla sin problema
+    const int W = 520, H = 600;
+    RECT r = { 0, 0, W, H }; AdjustWindowRect(&r, WS_POPUP | WS_CAPTION | WS_SYSMENU, FALSE);
+    RECT o; GetWindowRect(owner, &o);
+    int x = o.left + ((o.right - o.left) - (r.right - r.left)) / 2, y = o.top + ((o.bottom - o.top) - (r.bottom - r.top)) / 2;
+    HWND d = CreateWindowExW(WS_EX_DLGMODALFRAME, L"DatosFEBAcerca", L"Acerca de DATOS FEB", WS_POPUP | WS_CAPTION | WS_SYSMENU,
+                             x, y, r.right - r.left, r.bottom - r.top, owner, nullptr, hi, nullptr);
+    SetWindowLongPtrW(d, GWLP_USERDATA, (LONG_PTR)&a);
+    BOOL on = TRUE; DwmSetWindowAttribute(d, 20, &on, sizeof(on));
+    COLORREF cap = GT_DARK, capT = RGB(255, 255, 255); DwmSetWindowAttribute(d, 35, &cap, sizeof(cap)); DwmSetWindowAttribute(d, 36, &capT, sizeof(capT));
+    auto st = [&](const wchar_t* t, int yy, int hh, HFONT f, DWORD est, int id) {
+        HWND c = CreateWindowW(L"STATIC", t, WS_CHILD | WS_VISIBLE | est, 20, yy, W - 40, hh, d, (HMENU)(INT_PTR)id, hi, nullptr);
+        SendMessageW(c, WM_SETFONT, (WPARAM)f, TRUE); return c;
+    };
+    HWND logo = CreateWindowW(L"STATIC", L"", WS_CHILD | WS_VISIBLE | SS_BITMAP, (W - 128) / 2, 14, 128, 128, d, nullptr, hi, nullptr);
+    HANDLE bmp = LoadImageW(hi, MAKEINTRESOURCEW(101), IMAGE_BITMAP, 0, 0, LR_CREATEDIBSECTION);
+    if (bmp) SendMessageW(logo, STM_SETIMAGE, IMAGE_BITMAP, (LPARAM)bmp);
+    st(L"DATOS FEB", 148, 38, a.fT, SS_CENTER, 0);
+    st((ws(L"Versión ") + APP_VER_WSTR).c_str(), 188, 22, a.fN, SS_CENTER, 0);
+    st(L"Creado por Arpamedia Broadcast Service, S.L.", 218, 22, a.fB, SS_CENTER, 0);
+    st(WEB_ARPAMEDIA, 244, 22, a.fL, SS_CENTER | SS_NOTIFY, 10);
+    HWND ed = CreateWindowExW(0, L"EDIT", L"", WS_CHILD | WS_VISIBLE | WS_VSCROLL | ES_MULTILINE | ES_READONLY, 20, 284, W - 40, 256, d, (HMENU)11, hi, nullptr);
+    SendMessageW(ed, WM_SETFONT, (WPARAM)a.fN, TRUE);
+    SendMessageW(ed, EM_SETMARGINS, EC_LEFTMARGIN | EC_RIGHTMARGIN, MAKELPARAM(10, 14));
+    SetWindowTextW(ed, TXT_LICENCIA);   // el texto va despues de los margenes para que el ajuste de linea los respete
+    SendMessageW(ed, EM_SETSEL, 0, 0);
+    HWND bt = CreateWindowW(L"BUTTON", L"Cerrar", WS_CHILD | WS_VISIBLE | BS_OWNERDRAW, (W - 110) / 2, 553, 110, 34, d, (HMENU)12, hi, nullptr);
+    SendMessageW(bt, WM_SETFONT, (WPARAM)a.fB, TRUE);
+    EnableWindow(owner, FALSE);
+    ShowWindow(d, SW_SHOW); SetForegroundWindow(d); SetFocus(bt);
+    MSG msg;
+    while (!a.fin && GetMessageW(&msg, nullptr, 0, 0) > 0) {
+        if (msg.message == WM_KEYDOWN && (msg.wParam == VK_ESCAPE || msg.wParam == VK_RETURN) && msg.hwnd != ed) { DestroyWindow(d); continue; }
+        TranslateMessage(&msg); DispatchMessageW(&msg);
+    }
+    EnableWindow(owner, TRUE); SetForegroundWindow(owner);
+    if (bmp) DeleteObject(bmp);
+    DeleteObject(a.bg); DeleteObject(a.ed); DeleteObject(a.fT); DeleteObject(a.fN); DeleteObject(a.fB); DeleteObject(a.fL);
+}
+
+// ------------------------------------------------------------------ actualizaciones automaticas (carpeta de Drive)
+// En la carpeta de Drive se publica un archivo por version llamado DATOSFEB_v<MAYOR>.<MENOR>.<PARCHE>.exe.
+// El programa lista la carpeta (publica), elige la version mas alta; si es mayor que la suya muestra el boton "Nueva version".
+// Al pulsarlo descarga el exe, comprueba que es un DATOS FEB con esa version, se sustituye a si mismo y se reinicia.
+#ifndef UPD_LISTA_URL   // (las pruebas internas redefinen estas dos direcciones con /D)
+#define UPD_LISTA_URL L"https://drive.google.com/embeddedfolderview?id=1SSg-SHzbW1Mr31PL8JxiziEN65t6ajge"
+#define UPD_DESCARGA_URL L"https://drive.usercontent.google.com/download?export=download&confirm=t&id="
+#endif
+#define WM_APP_NUEVAVER (WM_APP + 1)
+#define WM_APP_ACTLISTA (WM_APP + 2)
+static ws g_upVer, g_upId, g_upErr;
+static volatile LONG g_upBusy = 0;
+
+static ws exePath() { wchar_t p[MAX_PATH]; GetModuleFileNameW(nullptr, p, MAX_PATH); return p; }
+static bool parseVer(const ws& s, int v[3]) { v[0] = v[1] = v[2] = 0; return swscanf_s(s.c_str(), L"%d.%d.%d", &v[0], &v[1], &v[2]) >= 2; }
+static int cmpVer(const ws& a, const ws& b) {
+    int x[3], y[3]; parseVer(a, x); parseVer(b, y);
+    for (int i = 0; i < 3; i++) if (x[i] != y[i]) return x[i] < y[i] ? -1 : 1;
+    return 0;
+}
+// version mas alta publicada en la carpeta (nombre y id del archivo)
+static bool buscarActualizacion(ws& ver, ws& id, ws& err) {
+    s8 html;
+    if (!descargar(UPD_LISTA_URL, html, err)) return false;
+    ws h = fromUtf8(html), hl = lower(h);
+    ver.clear(); id.clear();
+    // cada aparicion del nombre "datosfeb_v<version>.exe"; el id del archivo es el "entry-<id>" o "/file/d/<id>/" anterior mas cercano
+    for (size_t k = hl.find(L"datosfeb_v"); k != ws::npos; k = hl.find(L"datosfeb_v", k + 10)) {
+        size_t i = k + 10, j = i;
+        while (j < hl.size() && (iswdigit(hl[j]) || hl[j] == L'.')) j++;
+        ws v = hl.substr(i, j - i);
+        if (!v.empty() && v.back() == L'.') v.pop_back();   // el punto de ".exe"
+        int p[3];
+        if (hl.compare(i + v.size(), 4, L".exe") != 0 || !parseVer(v, p) || (!ver.empty() && cmpVer(v, ver) <= 0)) continue;
+        size_t e1 = hl.rfind(L"id=\"entry-", k), e2 = hl.rfind(L"/file/d/", k);   // (no confundir con la clase "flip-entry-title")
+        size_t a;
+        if (e1 != ws::npos && (e2 == ws::npos || e1 > e2)) a = e1 + 10; else if (e2 != ws::npos) a = e2 + 8; else continue;
+        size_t b = a; while (b < h.size() && (iswalnum(h[b]) || h[b] == L'_' || h[b] == L'-')) b++;
+        if (b - a < 20) continue;   // no parece un id de Drive
+        ver = v; id = h.substr(a, b - a);
+    }
+    if (ver.empty()) err = L"no hay ninguna versión publicada (listado de " + std::to_wstring(html.size()) + L" bytes)";
+    return true;
+}
+static DWORD WINAPI hiloBuscar(LPVOID p) {
+    ws v, id, e;
+    if (buscarActualizacion(v, id, e) && !v.empty() && cmpVer(v, APP_VER_WSTR) > 0) { g_upVer = v; g_upId = id; PostMessageW((HWND)p, WM_APP_NUEVAVER, 0, 0); }
+    InterlockedExchange(&g_upBusy, 0);
+    return 0;
+}
+static void buscarActualizacionAsync(HWND h) { if (InterlockedCompareExchange(&g_upBusy, 1, 0) == 0) CloseHandle(CreateThread(nullptr, 0, hiloBuscar, h, 0, nullptr)); }
+static ws versionDeExe(const ws& f, ws& producto) {
+    DWORD z = 0, n = GetFileVersionInfoSizeW(f.c_str(), &z); if (!n) return L"";
+    std::vector<BYTE> b(n); if (!GetFileVersionInfoW(f.c_str(), 0, n, b.data())) return L"";
+    VS_FIXEDFILEINFO* fi = nullptr; UINT u = 0; ws r;
+    if (VerQueryValueW(b.data(), L"\\", (LPVOID*)&fi, &u) && fi)
+        r = std::to_wstring(HIWORD(fi->dwFileVersionMS)) + L"." + std::to_wstring(LOWORD(fi->dwFileVersionMS)) + L"." + std::to_wstring(HIWORD(fi->dwFileVersionLS));
+    wchar_t* pn = nullptr; if (VerQueryValueW(b.data(), L"\\StringFileInfo\\0c0a04b0\\ProductName", (LPVOID*)&pn, &u) && pn) producto = pn;
+    return r;
+}
+static DWORD WINAPI hiloInstalar(LPVOID p) {
+    s8 bin; ws err; bool ok = false; ws ver = g_upVer;
+    if (!descargar(ws(UPD_DESCARGA_URL) + g_upId, bin, err)) {}
+    else if (bin.size() < 100000 || bin[0] != 'M' || bin[1] != 'Z') err = L"el archivo descargado no es un programa válido";
+    else {
+        ws tmp = exePath() + L".new"; FILE* f = nullptr; _wfopen_s(&f, tmp.c_str(), L"wb");
+        if (!f) err = L"no se puede escribir junto al programa (carpeta protegida)";
+        else {
+            bool w = fwrite(bin.data(), 1, bin.size(), f) == bin.size(); fclose(f);
+            ws prod, vv = versionDeExe(tmp, prod);
+            if (!w) err = L"error al guardar la descarga";
+            else if (vv != ver || prod != L"DATOS FEB") err = L"el archivo descargado no es DATOS FEB " + ver;
+            else ok = true;
+            if (!ok) DeleteFileW(tmp.c_str());
+        }
+    }
+    g_upErr = err;
+    PostMessageW((HWND)p, WM_APP_ACTLISTA, ok, 0);
+    return 0;
+}
+// sustituye el exe en ejecucion (Windows permite renombrarlo), lo arranca y devuelve true si hay que cerrar esta instancia
+static bool instalarYReiniciar() {
+    ws exe = exePath(), nue = exe + L".new", vie = exe + L".old";
+    DeleteFileW(vie.c_str());
+    if (!MoveFileW(exe.c_str(), vie.c_str())) { g_upErr = L"no se puede reemplazar el programa (carpeta protegida)"; DeleteFileW(nue.c_str()); return false; }
+    if (!MoveFileW(nue.c_str(), exe.c_str())) { MoveFileW(vie.c_str(), exe.c_str()); g_upErr = L"no se puede colocar la nueva versión"; return false; }
+    STARTUPINFOW si = { sizeof(si) }; PROCESS_INFORMATION pi = {};
+    ws cmd = L"\"" + exe + L"\""; ws dir = exeDir();
+    if (!CreateProcessW(exe.c_str(), &cmd[0], nullptr, nullptr, FALSE, 0, nullptr, dir.c_str(), &si, &pi)) { g_upErr = L"la nueva versión está instalada pero no se pudo reiniciar; ábrela de nuevo"; return false; }
+    CloseHandle(pi.hThread); CloseHandle(pi.hProcess);
+    return true;
+}
+
 static LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     switch (m) {
     case WM_DRAWITEM: {
@@ -1432,6 +1621,8 @@ static LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     case WM_CREATE: {
         // ---- zona comun: partido y conexion con vMix
         mk(L"STATIC", L"URL del partido FEB:", 0, 10, 8, 200, 18, h, 0);
+        hNueva = mk(L"BUTTON", L"", BS_PUSHBUTTON, 440, 2, 190, 23, h, ID_BTN_NUEVA);   // aparece solo si hay una version nueva en Drive
+        ShowWindow(hNueva, SW_HIDE);
         hUrl = mk(L"EDIT", L"", ES_AUTOHSCROLL, 10, 26, 620, 24, h, ID_URL, WS_EX_CLIENTEDGE);
         int y = 60;
         mk(L"STATIC", L"IP vMix:", 0, 10, y + 3, 50, 18, h, 0);
@@ -1515,11 +1706,38 @@ static LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         hLog = mk(L"EDIT", L"", ES_MULTILINE | ES_READONLY | WS_VSCROLL, 10, 494, 620, 108, h, ID_LOG, WS_EX_CLIENTEDGE);
         cargarIni(); cargarCuartos(); actualizarPreviaP();
         SetTimer(h, 1, 10000, nullptr);
+        SetTimer(h, 2, 30 * 60 * 1000, nullptr);   // busca actualizaciones cada 30 min
+        SetTimer(h, 3, 4000, nullptr);             // borra restos de una actualizacion anterior (.old / .new)
         aplicarTema(h);
+        buscarActualizacionAsync(h);
         return 0;
     }
+    case WM_APP_NUEVAVER: {
+        ws t = L"Nueva versión " + g_upVer;
+        SetWindowTextW(hNueva, t.c_str()); EnableWindow(hNueva, TRUE); ShowWindow(hNueva, SW_SHOW);
+        static ws avisada;
+        if (avisada != g_upVer) { avisada = g_upVer; log(L"Hay una nueva versión disponible (" + g_upVer + L"). Pulsa el botón \"Nueva versión\" para instalarla."); }
+        return 0;
+    }
+    case WM_APP_ACTLISTA:
+        if (w) {
+            log(L"Instalando la versión " + g_upVer + L" y reiniciando...");
+            guardarIni();
+            if (instalarYReiniciar()) { DestroyWindow(h); return 0; }   // sin limpieza de cierre: la URL y los parciales del partido se conservan
+        }
+        log(L"ERROR al actualizar: " + g_upErr);
+        SetWindowTextW(hNueva, (L"Nueva versión " + g_upVer).c_str()); EnableWindow(hNueva, TRUE);
+        MessageBoxW(h, (L"No se pudo actualizar: " + g_upErr).c_str(), L"DATOS FEB", MB_OK | MB_ICONWARNING);
+        return 0;
     case WM_COMMAND:
         switch (LOWORD(w)) {
+        case ID_ACERCA: acercaDe(h); return 0;
+        case ID_BTN_NUEVA:
+            if (g_upId.empty()) return 0;
+            EnableWindow(hNueva, FALSE); SetWindowTextW(hNueva, L"Descargando...");
+            log(L"Descargando la versión " + g_upVer + L" desde Drive...");
+            CloseHandle(CreateThread(nullptr, 0, hiloInstalar, h, 0, nullptr));
+            return 0;
         case ID_TAB0: case ID_TAB1: case ID_TAB2: case ID_TAB3: case ID_TAB4:
             selTab(PAGINA[LOWORD(w) - ID_TAB0]);
             return 0;
@@ -1584,6 +1802,13 @@ static LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         return 0;
     }
     case WM_TIMER:   // partido en juego: relee la web cada 10 s (y reenvia si "Enviar a vMix al leer" esta activo)
+        if (w == 2) { buscarActualizacionAsync(h); return 0; }
+        if (w == 3) {   // limpieza tras actualizar: el exe anterior ya se ha cerrado
+            ws e = exePath(); DeleteFileW((e + L".new").c_str());
+            DeleteFileW((e + L".old").c_str());
+            if (GetFileAttributesW((e + L".old").c_str()) == INVALID_FILE_ATTRIBUTES) KillTimer(h, 3);
+            return 0;
+        }
         if (w == 1) {
             static bool ocupado = false;
             if (ocupado || !g_tiene || !g_partido.enVivo) return 0;   // todas las pestanas se actualizan
@@ -1629,6 +1854,12 @@ int WINAPI wWinMain(HINSTANCE hi, HINSTANCE, PWSTR, int show) {
             vol(p.local); vol(p.visitante);
             { p.jornada = buscarJornada(html, av[2], p); ws t = L"pabellon=" + p.pabellon + L" ciudad=" + p.ciudad + L" liga=" + p.liga + L" temp=" + p.temporada + L" fecha=" + p.fecha + L" hora=" + p.hora + L" jornada=" + p.jornada + L" dbg=" + g_dbg + L"\r\n"; s8 u = toUtf8(t); fwrite(u.data(), 1, u.size(), f); }
             fclose(f); return 0;
+        }
+        if (argc >= 2 && ws(av[1]) == L"--update-check") {   // datosfeb.exe --update-check -> escribe en datosfeb_cli.txt la ultima version publicada en Drive
+            FILE* f = nullptr; _wfopen_s(&f, L"datosfeb_cli.txt", L"wb");
+            ws v, id, e; bool ok = buscarActualizacion(v, id, e);
+            s8 u = toUtf8(ws(L"ok=") + (ok ? L"1" : L"0") + L" version=" + v + L" id=" + id + L" err=" + e + L" actual=" + APP_VER_WSTR + L"\r\n");
+            fwrite(u.data(), 1, u.size(), f); fclose(f); return 0;
         }
         if (argc >= 3 && ws(av[1]) == L"--rank") {   // datosfeb.exe --rank <url>  -> vuelca rankings y descarga las fotos
             ULONG_PTR tok = 0; { Gdiplus::GdiplusStartupInput gi; Gdiplus::GdiplusStartup(&tok, &gi, nullptr); }
@@ -1700,12 +1931,13 @@ int WINAPI wWinMain(HINSTANCE hi, HINSTANCE, PWSTR, int show) {
     { HINTERNET s0 = WinHttpOpen(L"DatosFEB", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, nullptr, nullptr, 0); if (s0) WinHttpCloseHandle(s0); }
     paso(85, L"Creando interfaz...");
     RECT r = { 0, 0, 640, 612 };
-    AdjustWindowRect(&r, WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX, FALSE);
+    AdjustWindowRect(&r, WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX, TRUE);   // con barra de menu
+    HMENU menu = CreateMenu(); AppendMenuW(menu, MF_STRING, ID_ACERCA, L"Acerca de");
     ws titulo = ws(APP_NAME_WSTR) + L"  v" + APP_VER_WSTR;
     w = CreateWindowW(L"DatosFEB", titulo.c_str(),
                       WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX,
                       CW_USEDEFAULT, CW_USEDEFAULT, r.right - r.left, r.bottom - r.top,
-                      nullptr, nullptr, hi, nullptr);
+                      nullptr, menu, hi, nullptr);
     paso(100, L"Listo");
     splashCerrar(sp);
     ShowWindow(w, show);

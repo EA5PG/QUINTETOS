@@ -10,6 +10,8 @@ Formato de versión: MAYOR.MENOR.PARCHE (la versión se define en `version.h`).
 - En directo, con "Enviar a vMix al leer" activo, cada 10 s se reenvían ESTADÍSTICAS, RANKINGS y PARCIALES aunque su pestaña no sea la abierta (antes solo se enviaba la pestaña activa).
 - Una ficha sin tablas de jugadores ya no es un error: INICIALIZAR DATOS y PARCIALES siguen funcionando.
 - 10_ESTADISTICAS: los nombres de equipo (EQUIPO LOC/VIS) son ahora más estrechos (360 px en vez de 430) para dejar más separación con el marcador; los nombres largos se reducen para caber.
+- Nuevo menú "Acerca de": autor (Arpamedia Broadcast Service, S.L.), web https://www.arpamedia.es y licencia (distribución libre, sin modificación ni venta; también en el archivo LICENSE).
+- Actualizaciones automáticas: al arrancar y cada 30 min el programa mira la carpeta de Drive donde se publican las versiones (archivos DATOSFEB_vX.Y.Z.exe). Si hay una más reciente muestra, arriba a la derecha, el botón naranja "Nueva versión X.Y.Z"; al pulsarlo descarga el exe, comprueba que es DATOS FEB con esa versión, se sustituye a sí mismo y se reinicia conservando la URL y los parciales del partido.
 
 ## 2.2.0
 - Nueva primera pestaña INICIALIZAR DATOS: lee todos los grafismos del proyecto de vMix y rellena el nombre de cada equipo (EQUIPO LOC/VIS, NOMB EQUI..., o campos que pongan EQUIPO LOCAL/EQUIPO VISITANTE) y el escudo donde haya campos ESCUDO LOC/VIS (p. ej. MATCH ID). Los escudos se bajan de la web a la carpeta escudos y se borran al cerrar.

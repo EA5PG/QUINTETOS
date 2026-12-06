@@ -7,3 +7,8 @@ datosfeb_cli.txt
 fotos/
 fuentes/
 escudos/
+
+# actualizador: descargas y restos
+*.old
+*.new
+datosfeb_nuevo.exe
