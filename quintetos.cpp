@@ -269,6 +269,13 @@ struct VmixConn {
         }
         FreeAddrInfoW(res);
         if (s == INVALID_SOCKET) { err = L"No se pudo conectar a vMix " + host + L":" + std::to_wstring(port) + L" (TCP API activada?)"; return false; }
+        // vMix saluda al conectar ("VERSION OK x.x.x.x\r\n"): hay que consumirlo para no confundirlo con la respuesta a un comando
+        DWORD to = 800;
+        setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, (char*)&to, sizeof(to));
+        s8 g; char c;
+        while (g.size() < 256 && recv(s, &c, 1, 0) == 1) { g += c; if (c == '\n') break; }
+        to = 5000;
+        setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, (char*)&to, sizeof(to));
         return true;
     }
     // envia una linea y devuelve la respuesta de vMix ("FUNCTION OK ..." / "FUNCTION ER ...")
@@ -618,7 +625,7 @@ static Splash splashCrear(HINSTANCE hi) {
     wc.hCursor = LoadCursor(nullptr, IDC_WAIT);
     wc.lpszClassName = L"QuintetosSplash";
     RegisterClassW(&wc);
-    const int W = 460, H = 230;
+    const int W = 460, H = 340;
     int x = (GetSystemMetrics(SM_CXSCREEN) - W) / 2, y = (GetSystemMetrics(SM_CYSCREEN) - H) / 2;
     s.wnd = CreateWindowExW(WS_EX_TOPMOST | WS_EX_TOOLWINDOW, L"QuintetosSplash", L"", WS_POPUP | WS_BORDER | WS_VISIBLE,
                             x, y, W, H, nullptr, nullptr, hi, nullptr);
@@ -628,11 +635,14 @@ static Splash splashCrear(HINSTANCE hi) {
         SendMessageW(c, WM_SETFONT, (WPARAM)f, TRUE);
         return c;
     };
-    lbl(L"QUINTETOS FEB", 30, 40, s.fTitulo, SS_CENTER);
-    lbl(L"enviar a vMix (GT Title por TCP)", 76, 22, s.fPeq, SS_CENTER);
-    lbl(L"Versión " APP_VER_WSTR, 100, 22, s.fPeq, SS_CENTER);
-    s.status = lbl(L"", 150, 22, s.fPeq, SS_LEFT);
-    s.bar = CreateWindowW(PROGRESS_CLASSW, L"", WS_CHILD | WS_VISIBLE | PBS_SMOOTH, 20, 178, W - 42, 18, s.wnd, nullptr, hi, nullptr);
+    HWND logo = CreateWindowW(L"STATIC", L"", WS_CHILD | WS_VISIBLE | SS_BITMAP, (W - 128) / 2 - 1, 22, 128, 128, s.wnd, nullptr, hi, nullptr);
+    HANDLE bmp = LoadImageW(hi, MAKEINTRESOURCEW(101), IMAGE_BITMAP, 0, 0, LR_CREATEDIBSECTION);
+    if (bmp) SendMessageW(logo, STM_SETIMAGE, IMAGE_BITMAP, (LPARAM)bmp);
+    lbl(L"QUINTETOS FEB", 162, 40, s.fTitulo, SS_CENTER);
+    lbl(L"enviar a vMix (GT Title por TCP)", 208, 22, s.fPeq, SS_CENTER);
+    lbl(L"Versión " APP_VER_WSTR, 232, 22, s.fPeq, SS_CENTER);
+    s.status = lbl(L"", 272, 22, s.fPeq, SS_LEFT);
+    s.bar = CreateWindowW(PROGRESS_CLASSW, L"", WS_CHILD | WS_VISIBLE | PBS_SMOOTH, 20, 300, W - 42, 18, s.wnd, nullptr, hi, nullptr);
     SendMessageW(s.bar, PBM_SETRANGE, 0, MAKELPARAM(0, 100));
     SendMessageW(s.bar, PBM_SETBARCOLOR, 0, RGB(255, 140, 0));
     SendMessageW(s.bar, PBM_SETBKCOLOR, 0, RGB(40, 60, 95));
@@ -714,6 +724,9 @@ int WINAPI wWinMain(HINSTANCE hi, HINSTANCE, PWSTR, int show) {
     splashCerrar(sp);
     ShowWindow(w, show);
     SetForegroundWindow(w);
+    // icono de la barra de titulo / barra de tareas (grande y pequeno)
+    SendMessageW(w, WM_SETICON, ICON_BIG, (LPARAM)LoadImageW(hi, MAKEINTRESOURCEW(1), IMAGE_ICON, GetSystemMetrics(SM_CXICON), GetSystemMetrics(SM_CYICON), 0));
+    SendMessageW(w, WM_SETICON, ICON_SMALL, (LPARAM)LoadImageW(hi, MAKEINTRESOURCEW(1), IMAGE_ICON, GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON), 0));
     MSG msg;
     while (GetMessageW(&msg, nullptr, 0, 0)) { TranslateMessage(&msg); DispatchMessageW(&msg); }
     return 0;

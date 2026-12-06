@@ -2,6 +2,12 @@
 
 Formato de versión: MAYOR.MENOR.PARCHE (la versión se define en `version.h`).
 
+## 1.2.1
+- Corregido: con vMix real fallaba "No se pudo leer el proyecto (XML)". vMix envía un saludo al conectar que se confundía con la respuesta a los comandos.
+
+## 1.2.0
+- Logo de baloncesto + emisión (splash) e icono de la aplicación (ventana, barra de tareas y .exe).
+
 ## 1.1.0
 - Selección de entrada de vMix: nombre, número, lista detectada o **todas las entradas** que contengan el grafismo.
 - Botón "Detectar" que lista las entradas del proyecto vMix que tienen los campos del grafismo.
