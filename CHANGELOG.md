@@ -1,4 +1,4 @@
-# Historial de versiones
+﻿# Historial de versiones
 
 Formato de versión: MAYOR.MENOR.PARCHE (la versión se define en `version.h`).
 
@@ -11,7 +11,7 @@ Formato de versión: MAYOR.MENOR.PARCHE (la versión se define en `version.h`).
 - Una ficha sin tablas de jugadores ya no es un error: INICIALIZAR DATOS y PARCIALES siguen funcionando.
 - 10_ESTADISTICAS: los nombres de equipo (EQUIPO LOC/VIS) son ahora más estrechos (360 px en vez de 430) para dejar más separación con el marcador; los nombres largos se reducen para caber.
 - Nuevo menú "Acerca de": autor (Arpamedia Broadcast Service, S.L.), web https://www.arpamedia.es y licencia (distribución libre, sin modificación ni venta; también en el archivo LICENSE).
-- Actualizaciones automáticas: al arrancar y cada 30 min el programa mira la carpeta de Drive donde se publican las versiones (archivos DATOSFEB_vX.Y.Z.exe). Si hay una más reciente muestra, arriba a la derecha, el botón naranja "Nueva versión X.Y.Z"; al pulsarlo descarga el exe, comprueba que es DATOS FEB con esa versión, se sustituye a sí mismo y se reinicia conservando la URL y los parciales del partido.
+- Actualizaciones automáticas: al arrancar y cada 30 min el programa mira la carpeta de Drive donde se publica DATOSFEB.exe (sin versión en el nombre). Si el exe de Drive es más reciente muestra, arriba a la derecha, el botón naranja "Nueva versión X.Y.Z"; al pulsarlo instala el exe ya descargado, comprueba que es DATOS FEB con esa versión, se sustituye a sí mismo y se reinicia conservando la URL y los parciales del partido.
 
 ## 2.2.0
 - Nueva primera pestaña INICIALIZAR DATOS: lee todos los grafismos del proyecto de vMix y rellena el nombre de cada equipo (EQUIPO LOC/VIS, NOMB EQUI..., o campos que pongan EQUIPO LOCAL/EQUIPO VISITANTE) y el escudo donde haya campos ESCUDO LOC/VIS (p. ej. MATCH ID). Los escudos se bajan de la web a la carpeta escudos y se borran al cerrar.
@@ -52,3 +52,4 @@ Formato de versión: MAYOR.MENOR.PARCHE (la versión se define en `version.h`).
 ## 1.0.0
 - Lectura del quinteto inicial desde la web de la FEB (columna I = `*`).
 - Envío por TCP (puerto 8099) a los textos del GT Title en vMix.
+

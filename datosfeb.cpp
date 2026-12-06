@@ -1508,16 +1508,16 @@ static void acercaDe(HWND owner) {
 }
 
 // ------------------------------------------------------------------ actualizaciones automaticas (carpeta de Drive)
-// En la carpeta de Drive se publica un archivo por version llamado DATOSFEB_v<MAYOR>.<MENOR>.<PARCHE>.exe.
-// El programa lista la carpeta (publica), elige la version mas alta; si es mayor que la suya muestra el boton "Nueva version".
-// Al pulsarlo descarga el exe, comprueba que es un DATOS FEB con esa version, se sustituye a si mismo y se reinicia.
+// En la carpeta (publica) de Drive esta el archivo DATOSFEB.exe (sin version en el nombre; se sustituye por la nueva).
+// El programa lo descarga junto a si mismo como .new, lee su version y, si es mayor que la suya, muestra el boton "Nueva version".
+// Al pulsarlo se sustituye a si mismo por ese exe (comprobando antes que es un DATOS FEB con esa version) y se reinicia.
 #ifndef UPD_LISTA_URL   // (las pruebas internas redefinen estas dos direcciones con /D)
 #define UPD_LISTA_URL L"https://drive.google.com/embeddedfolderview?id=1SSg-SHzbW1Mr31PL8JxiziEN65t6ajge"
 #define UPD_DESCARGA_URL L"https://drive.usercontent.google.com/download?export=download&confirm=t&id="
 #endif
 #define WM_APP_NUEVAVER (WM_APP + 1)
 #define WM_APP_ACTLISTA (WM_APP + 2)
-static ws g_upVer, g_upId, g_upErr;
+static ws g_upVer, g_upErr;
 static volatile LONG g_upBusy = 0;
 
 static ws exePath() { wchar_t p[MAX_PATH]; GetModuleFileNameW(nullptr, p, MAX_PATH); return p; }
@@ -1527,37 +1527,25 @@ static int cmpVer(const ws& a, const ws& b) {
     for (int i = 0; i < 3; i++) if (x[i] != y[i]) return x[i] < y[i] ? -1 : 1;
     return 0;
 }
-// version mas alta publicada en la carpeta (nombre y id del archivo)
-static bool buscarActualizacion(ws& ver, ws& id, ws& err) {
+// id del archivo DATOSFEB.exe dentro de la carpeta
+static bool buscarArchivo(ws& id, ws& err) {
     s8 html;
     if (!descargar(UPD_LISTA_URL, html, err)) return false;
     ws h = fromUtf8(html), hl = lower(h);
-    ver.clear(); id.clear();
-    // cada aparicion del nombre "datosfeb_v<version>.exe"; el id del archivo es el "entry-<id>" o "/file/d/<id>/" anterior mas cercano
-    for (size_t k = hl.find(L"datosfeb_v"); k != ws::npos; k = hl.find(L"datosfeb_v", k + 10)) {
-        size_t i = k + 10, j = i;
-        while (j < hl.size() && (iswdigit(hl[j]) || hl[j] == L'.')) j++;
-        ws v = hl.substr(i, j - i);
-        if (!v.empty() && v.back() == L'.') v.pop_back();   // el punto de ".exe"
-        int p[3];
-        if (hl.compare(i + v.size(), 4, L".exe") != 0 || !parseVer(v, p) || (!ver.empty() && cmpVer(v, ver) <= 0)) continue;
-        size_t e1 = hl.rfind(L"id=\"entry-", k), e2 = hl.rfind(L"/file/d/", k);   // (no confundir con la clase "flip-entry-title")
+    id.clear();
+    // el id del archivo es el "id=\"entry-<id>\"" o "/file/d/<id>/" anterior mas cercano al nombre (no confundir con la clase "flip-entry-title")
+    for (size_t k = hl.find(L"datosfeb.exe"); k != ws::npos && id.empty(); k = hl.find(L"datosfeb.exe", k + 12)) {
+        wchar_t sig = k + 12 < hl.size() ? hl[k + 12] : 0;
+        if (iswalnum(sig) || sig == L'.' || sig == L'_' || sig == L'-') continue;   // "datosfeb.exe.txt", etc.
+        size_t e1 = hl.rfind(L"id=\"entry-", k), e2 = hl.rfind(L"/file/d/", k);
         size_t a;
         if (e1 != ws::npos && (e2 == ws::npos || e1 > e2)) a = e1 + 10; else if (e2 != ws::npos) a = e2 + 8; else continue;
         size_t b = a; while (b < h.size() && (iswalnum(h[b]) || h[b] == L'_' || h[b] == L'-')) b++;
-        if (b - a < 20) continue;   // no parece un id de Drive
-        ver = v; id = h.substr(a, b - a);
+        if (b - a >= 20) id = h.substr(a, b - a);   // si no, no parece un id de Drive
     }
-    if (ver.empty()) err = L"no hay ninguna versión publicada (listado de " + std::to_wstring(html.size()) + L" bytes)";
-    return true;
+    if (id.empty()) err = L"no hay ningún DATOSFEB.exe en la carpeta (listado de " + std::to_wstring(html.size()) + L" bytes)";
+    return !id.empty();
 }
-static DWORD WINAPI hiloBuscar(LPVOID p) {
-    ws v, id, e;
-    if (buscarActualizacion(v, id, e) && !v.empty() && cmpVer(v, APP_VER_WSTR) > 0) { g_upVer = v; g_upId = id; PostMessageW((HWND)p, WM_APP_NUEVAVER, 0, 0); }
-    InterlockedExchange(&g_upBusy, 0);
-    return 0;
-}
-static void buscarActualizacionAsync(HWND h) { if (InterlockedCompareExchange(&g_upBusy, 1, 0) == 0) CloseHandle(CreateThread(nullptr, 0, hiloBuscar, h, 0, nullptr)); }
 static ws versionDeExe(const ws& f, ws& producto) {
     DWORD z = 0, n = GetFileVersionInfoSizeW(f.c_str(), &z); if (!n) return L"";
     std::vector<BYTE> b(n); if (!GetFileVersionInfoW(f.c_str(), 0, n, b.data())) return L"";
@@ -1567,29 +1555,40 @@ static ws versionDeExe(const ws& f, ws& producto) {
     wchar_t* pn = nullptr; if (VerQueryValueW(b.data(), L"\\StringFileInfo\\0c0a04b0\\ProductName", (LPVOID*)&pn, &u) && pn) producto = pn;
     return r;
 }
-static DWORD WINAPI hiloInstalar(LPVOID p) {
-    s8 bin; ws err; bool ok = false; ws ver = g_upVer;
-    if (!descargar(ws(UPD_DESCARGA_URL) + g_upId, bin, err)) {}
-    else if (bin.size() < 100000 || bin[0] != 'M' || bin[1] != 'Z') err = L"el archivo descargado no es un programa válido";
+// descarga el exe de Drive a <exe>.new y comprueba que es un DATOS FEB; ver = su version
+static bool descargarYValidar(const ws& id, ws& ver, ws& err) {
+    s8 bin;
+    if (!descargar(ws(UPD_DESCARGA_URL) + id, bin, err)) return false;
+    if (bin.size() < 100000 || bin[0] != 'M' || bin[1] != 'Z') { err = L"el archivo descargado no es un programa válido"; return false; }
+    ws tmp = exePath() + L".new"; FILE* f = nullptr; _wfopen_s(&f, tmp.c_str(), L"wb");
+    if (!f) { err = L"no se puede escribir junto al programa (carpeta protegida)"; return false; }
+    bool w = fwrite(bin.data(), 1, bin.size(), f) == bin.size(); fclose(f);
+    ws prod; ver = versionDeExe(tmp, prod);
+    if (!w) err = L"error al guardar la descarga";
+    else if (ver.empty() || prod != L"DATOS FEB") err = L"el archivo descargado no es DATOS FEB";
+    else return true;
+    DeleteFileW(tmp.c_str());
+    return false;
+}
+// segundo plano: baja DATOSFEB.exe de Drive; si es mas nuevo que este programa lo deja como .new y avisa al boton
+static DWORD WINAPI hiloBuscar(LPVOID p) {
+    ws tmp = exePath() + L".new";
+    if (!g_upVer.empty() && GetFileAttributesW(tmp.c_str()) != INVALID_FILE_ATTRIBUTES) PostMessageW((HWND)p, WM_APP_NUEVAVER, 0, 0);   // ya descargada
     else {
-        ws tmp = exePath() + L".new"; FILE* f = nullptr; _wfopen_s(&f, tmp.c_str(), L"wb");
-        if (!f) err = L"no se puede escribir junto al programa (carpeta protegida)";
-        else {
-            bool w = fwrite(bin.data(), 1, bin.size(), f) == bin.size(); fclose(f);
-            ws prod, vv = versionDeExe(tmp, prod);
-            if (!w) err = L"error al guardar la descarga";
-            else if (vv != ver || prod != L"DATOS FEB") err = L"el archivo descargado no es DATOS FEB " + ver;
-            else ok = true;
-            if (!ok) DeleteFileW(tmp.c_str());
+        ws id, v, e;
+        if (buscarArchivo(id, e) && descargarYValidar(id, v, e)) {
+            if (cmpVer(v, APP_VER_WSTR) > 0) { g_upVer = v; PostMessageW((HWND)p, WM_APP_NUEVAVER, 0, 0); }
+            else DeleteFileW(tmp.c_str());
         }
     }
-    g_upErr = err;
-    PostMessageW((HWND)p, WM_APP_ACTLISTA, ok, 0);
+    InterlockedExchange(&g_upBusy, 0);
     return 0;
 }
+static void buscarActualizacionAsync(HWND h) { if (InterlockedCompareExchange(&g_upBusy, 1, 0) == 0) CloseHandle(CreateThread(nullptr, 0, hiloBuscar, h, 0, nullptr)); }
 // sustituye el exe en ejecucion (Windows permite renombrarlo), lo arranca y devuelve true si hay que cerrar esta instancia
 static bool instalarYReiniciar() {
     ws exe = exePath(), nue = exe + L".new", vie = exe + L".old";
+    { ws prod, vv = versionDeExe(nue, prod); if (vv != g_upVer || prod != L"DATOS FEB") { g_upErr = L"no se encuentra la descarga de la nueva versión"; DeleteFileW(nue.c_str()); g_upVer.clear(); return false; } }
     DeleteFileW(vie.c_str());
     if (!MoveFileW(exe.c_str(), vie.c_str())) { g_upErr = L"no se puede reemplazar el programa (carpeta protegida)"; DeleteFileW(nue.c_str()); return false; }
     if (!MoveFileW(nue.c_str(), exe.c_str())) { MoveFileW(vie.c_str(), exe.c_str()); g_upErr = L"no se puede colocar la nueva versión"; return false; }
@@ -1733,10 +1732,9 @@ static LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         switch (LOWORD(w)) {
         case ID_ACERCA: acercaDe(h); return 0;
         case ID_BTN_NUEVA:
-            if (g_upId.empty()) return 0;
-            EnableWindow(hNueva, FALSE); SetWindowTextW(hNueva, L"Descargando...");
-            log(L"Descargando la versión " + g_upVer + L" desde Drive...");
-            CloseHandle(CreateThread(nullptr, 0, hiloInstalar, h, 0, nullptr));
+            if (g_upVer.empty()) return 0;
+            EnableWindow(hNueva, FALSE); SetWindowTextW(hNueva, L"Instalando...");
+            PostMessageW(h, WM_APP_ACTLISTA, 1, 0);   // la nueva version ya esta descargada (.new)
             return 0;
         case ID_TAB0: case ID_TAB1: case ID_TAB2: case ID_TAB3: case ID_TAB4:
             selTab(PAGINA[LOWORD(w) - ID_TAB0]);
@@ -1804,7 +1802,7 @@ static LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     case WM_TIMER:   // partido en juego: relee la web cada 10 s (y reenvia si "Enviar a vMix al leer" esta activo)
         if (w == 2) { buscarActualizacionAsync(h); return 0; }
         if (w == 3) {   // limpieza tras actualizar: el exe anterior ya se ha cerrado
-            ws e = exePath(); DeleteFileW((e + L".new").c_str());
+            ws e = exePath();   // (el .new es la descarga pendiente: no se toca)
             DeleteFileW((e + L".old").c_str());
             if (GetFileAttributesW((e + L".old").c_str()) == INVALID_FILE_ATTRIBUTES) KillTimer(h, 3);
             return 0;
@@ -1857,7 +1855,8 @@ int WINAPI wWinMain(HINSTANCE hi, HINSTANCE, PWSTR, int show) {
         }
         if (argc >= 2 && ws(av[1]) == L"--update-check") {   // datosfeb.exe --update-check -> escribe en datosfeb_cli.txt la ultima version publicada en Drive
             FILE* f = nullptr; _wfopen_s(&f, L"datosfeb_cli.txt", L"wb");
-            ws v, id, e; bool ok = buscarActualizacion(v, id, e);
+            ws v, id, e; bool ok = buscarArchivo(id, e) && descargarYValidar(id, v, e);
+            DeleteFileW((exePath() + L".new").c_str());
             s8 u = toUtf8(ws(L"ok=") + (ok ? L"1" : L"0") + L" version=" + v + L" id=" + id + L" err=" + e + L" actual=" + APP_VER_WSTR + L"\r\n");
             fwrite(u.data(), 1, u.size(), f); fclose(f); return 0;
         }
