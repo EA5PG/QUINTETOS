@@ -1,0 +1,25 @@
+#include <winver.h>
+#include "version.h"
+
+VS_VERSION_INFO VERSIONINFO
+ FILEVERSION APP_VER_MAJOR,APP_VER_MINOR,APP_VER_PATCH,0
+ PRODUCTVERSION APP_VER_MAJOR,APP_VER_MINOR,APP_VER_PATCH,0
+ FILEOS VOS_NT_WINDOWS32
+ FILETYPE VFT_APP
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "0c0a04b0"
+        BEGIN
+            VALUE "ProductName", "Quintetos FEB -> vMix\0"
+            VALUE "FileDescription", "Quintetos FEB a vMix (GT Title por TCP)\0"
+            VALUE "FileVersion", APP_VER_STR "\0"
+            VALUE "ProductVersion", APP_VER_STR "\0"
+            VALUE "OriginalFilename", "quintetos.exe\0"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x0c0a, 1200
+    END
+END
