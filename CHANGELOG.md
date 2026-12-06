@@ -2,6 +2,13 @@
 
 Formato de versión: MAYOR.MENOR.PARCHE (la versión se define en `version.h`).
 
+## 2.3.7
+- El desplegable del año incorpora el año nuevo en **enero** (antes en agosto): la lista empieza en el año natural en curso y baja hasta 2015.
+
+## 2.3.6
+- El desplegable del año ya no muestra el año futuro: empieza en el de la temporada en curso (2026 hasta julio de 2027; en agosto de 2027 pasa a 2027, etc.).
+- La ficha que se abre por defecto es INICIALIZAR DATOS, que es lo primero que hay que hacer.
+
 ## 2.3.5
 - Botón "Ir a la web" a la derecha de la fila de ayuda: abre en el navegador la página de resultados del año elegido. El texto de ayuda se acorta a "Localízala en:".
 

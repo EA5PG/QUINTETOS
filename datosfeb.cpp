@@ -570,7 +570,7 @@ static void cargarIni() {
     SendMessageW(hLive, BM_SETCHECK, GetPrivateProfileIntW(L"cfg", L"live", 1, ini.c_str()) ? BST_CHECKED : BST_UNCHECKED, 0);
     SendMessageW(hFotos, BM_SETCHECK, GetPrivateProfileIntW(L"cfg", L"fotos", 1, ini.c_str()) ? BST_CHECKED : BST_UNCHECKED, 0);
     g_dark = GetPrivateProfileIntW(L"cfg", L"tema", sistemaOscuro() ? 1 : 0, ini.c_str()) == 1;
-    selTab(GetPrivateProfileIntW(L"cfg", L"pestana", 0, ini.c_str()));
+    selTab(GetPrivateProfileIntW(L"cfg", L"pestana", 4, ini.c_str()));   // por defecto INICIALIZAR DATOS (pagina 4): es lo primero que hay que hacer
 }
 static bool g_saliendo = false;   // cierre con limpieza: no se guarda nada mas
 static void guardarIni() {
@@ -1699,9 +1699,9 @@ static LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             SendMessageW(hLinkFeb, WM_SETFONT, (WPARAM)fuenteLink(), TRUE);
             hAnyo = mk(L"COMBOBOX", L"", CBS_DROPDOWNLIST | WS_VSCROLL, 10 + w1 + w2, 4, 66, 220, h, ID_ANYO);   // el año completa la direccion
             SYSTEMTIME st; GetLocalTime(&st);
-            int actual = st.wMonth >= 8 ? st.wYear : st.wYear - 1;   // la temporada empieza en agosto-septiembre
-            for (int a = actual + 1; a >= 2015; a--) { wchar_t t[8]; swprintf_s(t, L"%d", a); SendMessageW(hAnyo, CB_ADDSTRING, 0, (LPARAM)t); }
-            SendMessageW(hAnyo, CB_SETCURSEL, 1, 0);   // por defecto, el año de la temporada en curso
+            int actual = st.wYear;   // el año nuevo aparece en enero
+            for (int a = actual; a >= 2015; a--) { wchar_t t[8]; swprintf_s(t, L"%d", a); SendMessageW(hAnyo, CB_ADDSTRING, 0, (LPARAM)t); }
+            SendMessageW(hAnyo, CB_SETCURSEL, 0, 0);   // el primero de la lista: el año de la temporada en curso (no se muestra el futuro)
             mk(L"BUTTON", L"Ir a la web", BS_PUSHBUTTON, 540, 3, 90, 24, h, ID_BTN_IRWEB);   // a la derecha, abre la misma direccion
         }
         mk(L"STATIC", L"URL del partido FEB:", 0, 10, 30, 200, 18, h, 0);
