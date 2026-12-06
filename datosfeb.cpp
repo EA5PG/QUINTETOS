@@ -493,9 +493,9 @@ enum {
     ID_INPUTRK, ID_FOTOS, ID_BTN_RANK,
     ID_INPUTEST, ID_BTN_ESTAD,
     ID_INPUTPC, ID_CUARTO, ID_BTN_CUARTO, ID_BTN_REINI, ID_BTN_INIT, ID_LIVE,
-    ID_BTN_NUEVA, ID_ACERCA
+    ID_BTN_NUEVA, ID_ACERCA, ID_LINKFEB, ID_ANYO, ID_BTN_IRWEB
 };
-static HWND hUrl, hHost, hPort, hAuto, hLive, hLog, hTema, hNueva;
+static HWND hUrl, hHost, hPort, hAuto, hLive, hLog, hTema, hNueva, hLinkFeb, hAnyo;
 static HWND hInput, hFmt, hFLoc, hFVis, hFNLoc, hFNVis, hPrevQ;         // pestana QUINTETOS
 static HWND hInputRk, hFotos, hPrevR;                                   // pestana RANKINGS
 static HWND hInputEst, hPrevE;                                          // pestana ESTADISTICAS
@@ -548,7 +548,7 @@ static bool sistemaOscuro() {
 struct CampoIni { const wchar_t* clave; HWND* h; const wchar_t* def; };
 static CampoIni* camposIni() {
     static CampoIni c[] = {
-        { L"url", &hUrl, L"https://www.feb.es/competiciones/partido/2535806" },
+        { L"url", &hUrl, L"" },   // sin URL por defecto: se escribe en cada partido
         { L"host", &hHost, L"127.0.0.1" }, { L"port", &hPort, L"8099" },
         { L"input", &hInput, nullptr }, { L"input_rk", &hInputRk, nullptr }, { L"input_est", &hInputEst, nullptr }, { L"input_pc", &hInputPc, nullptr },
         { L"campo_lista_local", &hFLoc, L"LIST JUGA LOC" }, { L"campo_lista_visit", &hFVis, L"LIST JUGA VIS" },
@@ -563,6 +563,8 @@ static void cargarIni() {
         GetPrivateProfileStringW(L"cfg", c->clave, c->def ? c->def : TODAS, b, 2048, ini.c_str());
         SetWindowTextW(*c->h, b);
     }
+    { wchar_t ya[8] = {}; GetPrivateProfileStringW(L"cfg", L"anyo", L"", ya, 8, ini.c_str());
+      int i = *ya ? (int)SendMessageW(hAnyo, CB_FINDSTRINGEXACT, (WPARAM)-1, (LPARAM)ya) : -1; if (i >= 0) SendMessageW(hAnyo, CB_SETCURSEL, i, 0); }
     SendMessageW(hFmt, CB_SETCURSEL, GetPrivateProfileIntW(L"cfg", L"formato", 1, ini.c_str()), 0);
     SendMessageW(hAuto, BM_SETCHECK, GetPrivateProfileIntW(L"cfg", L"auto", 0, ini.c_str()) ? BST_CHECKED : BST_UNCHECKED, 0);
     SendMessageW(hLive, BM_SETCHECK, GetPrivateProfileIntW(L"cfg", L"live", 1, ini.c_str()) ? BST_CHECKED : BST_UNCHECKED, 0);
@@ -570,9 +572,12 @@ static void cargarIni() {
     g_dark = GetPrivateProfileIntW(L"cfg", L"tema", sistemaOscuro() ? 1 : 0, ini.c_str()) == 1;
     selTab(GetPrivateProfileIntW(L"cfg", L"pestana", 0, ini.c_str()));
 }
+static bool g_saliendo = false;   // cierre con limpieza: no se guarda nada mas
 static void guardarIni() {
+    if (g_saliendo) return;
     ws ini = iniPath();
     for (CampoIni* c = camposIni(); c->clave; c++) WritePrivateProfileStringW(L"cfg", c->clave, getText(*c->h).c_str(), ini.c_str());
+    { wchar_t ya[8] = {}; GetWindowTextW(hAnyo, ya, 8); WritePrivateProfileStringW(L"cfg", L"anyo", ya, ini.c_str()); }
     WritePrivateProfileStringW(L"cfg", L"formato", std::to_wstring((int)SendMessageW(hFmt, CB_GETCURSEL, 0, 0)).c_str(), ini.c_str());
     WritePrivateProfileStringW(L"cfg", L"auto", SendMessageW(hAuto, BM_GETCHECK, 0, 0) == BST_CHECKED ? L"1" : L"0", ini.c_str());
     WritePrivateProfileStringW(L"cfg", L"live", SendMessageW(hLive, BM_GETCHECK, 0, 0) == BST_CHECKED ? L"1" : L"0", ini.c_str());
@@ -1630,8 +1635,21 @@ static void lineaBajoMenu(HWND h) {   // la linea clara de 1 px que el sistema p
     HDC dc = GetWindowDC(h); HBRUSH b = CreateSolidBrush(GT_DARK); FillRect(dc, &ln, b); DeleteObject(b); ReleaseDC(h, dc);
 }
 
+static const wchar_t* FEB_RESULTADOS = L"https://www.feb.es/competiciones/resultados/primerafeb/1/";
+static HFONT fuenteLink() {   // como fuenteUI pero subrayada (enlace)
+    static HFONT f = nullptr;
+    if (!f) {
+        HDC dc = GetDC(nullptr); bool ok = false; EnumFontFamiliesW(dc, L"Ciutadella Medium", _hayFuente, (LPARAM)&ok); ReleaseDC(nullptr, dc);
+        f = CreateFontW(-14, 0, 0, 0, FW_NORMAL, 0, 1, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, ok ? L"Ciutadella Medium" : L"Segoe UI");
+    }
+    return f;
+}
+
 static LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     switch (m) {
+    case WM_SETCURSOR:
+        if ((HWND)w == hLinkFeb) { SetCursor(LoadCursor(nullptr, IDC_HAND)); return TRUE; }
+        break;
     case WM_UAHDRAWMENU:
         if (!g_dark) break;
         { UAHMENU* u = (UAHMENU*)l; RECT rc = barraMenuRect(h); HBRUSH b = CreateSolidBrush(GT_DARK); FillRect(u->hdc, &rc, b); DeleteObject(b); }
@@ -1663,18 +1681,34 @@ static LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             HDC dc = (HDC)w;
             bool edit = m != WM_CTLCOLORSTATIC && m != WM_CTLCOLORBTN;
             if (m == WM_CTLCOLORSTATIC) { wchar_t cls[16]; GetClassNameW((HWND)l, cls, 16); edit = !_wcsicmp(cls, L"Edit"); }   // cuadros de solo lectura
-            SetTextColor(dc, cTxt());
+            SetTextColor(dc, (HWND)l == hLinkFeb ? ORANGE : cTxt());
             SetBkColor(dc, edit ? cEdit() : cBg());
             return (LRESULT)(edit ? g_brEdit : g_brBg);
         }
         break;
     case WM_CREATE: {
         // ---- zona comun: partido y conexion con vMix
-        mk(L"STATIC", L"URL del partido FEB:", 0, 10, 8, 200, 18, h, 0);
-        hNueva = mk(L"BUTTON", L"", BS_PUSHBUTTON, 440, 2, 190, 23, h, ID_BTN_NUEVA);   // aparece solo si hay una version nueva en Drive
+        // ---- ayuda: donde se localiza la URL del partido (resultados de la jornada del año elegido)
+        {
+            HDC dc = GetDC(h); HGDIOBJ of = SelectObject(dc, fuenteUI(false));
+            auto ancho = [&](const wchar_t* t) { SIZE sz = {}; GetTextExtentPoint32W(dc, t, (int)wcslen(t), &sz); return (int)sz.cx; };
+            int w1 = ancho(L"Localízala en:") + 8, w2 = ancho(FEB_RESULTADOS) + 2;
+            SelectObject(dc, of); ReleaseDC(h, dc);
+            mk(L"STATIC", L"Localízala en:", 0, 10, 8, w1, 18, h, 0);
+            hLinkFeb = mk(L"STATIC", FEB_RESULTADOS, SS_NOTIFY, 10 + w1, 8, w2, 18, h, ID_LINKFEB);
+            SendMessageW(hLinkFeb, WM_SETFONT, (WPARAM)fuenteLink(), TRUE);
+            hAnyo = mk(L"COMBOBOX", L"", CBS_DROPDOWNLIST | WS_VSCROLL, 10 + w1 + w2, 4, 66, 220, h, ID_ANYO);   // el año completa la direccion
+            SYSTEMTIME st; GetLocalTime(&st);
+            int actual = st.wMonth >= 8 ? st.wYear : st.wYear - 1;   // la temporada empieza en agosto-septiembre
+            for (int a = actual + 1; a >= 2015; a--) { wchar_t t[8]; swprintf_s(t, L"%d", a); SendMessageW(hAnyo, CB_ADDSTRING, 0, (LPARAM)t); }
+            SendMessageW(hAnyo, CB_SETCURSEL, 1, 0);   // por defecto, el año de la temporada en curso
+            mk(L"BUTTON", L"Ir a la web", BS_PUSHBUTTON, 540, 3, 90, 24, h, ID_BTN_IRWEB);   // a la derecha, abre la misma direccion
+        }
+        mk(L"STATIC", L"URL del partido FEB:", 0, 10, 30, 200, 18, h, 0);
+        hNueva = mk(L"BUTTON", L"", BS_PUSHBUTTON, 440, 26, 190, 22, h, ID_BTN_NUEVA);   // aparece solo si hay una version nueva en Drive
         ShowWindow(hNueva, SW_HIDE);
-        hUrl = mk(L"EDIT", L"", ES_AUTOHSCROLL, 10, 26, 620, 24, h, ID_URL, WS_EX_CLIENTEDGE);
-        int y = 60;
+        hUrl = mk(L"EDIT", L"", ES_AUTOHSCROLL, 10, 48, 620, 24, h, ID_URL, WS_EX_CLIENTEDGE);
+        int y = 82;
         mk(L"STATIC", L"IP vMix:", 0, 10, y + 3, 50, 18, h, 0);
         hHost = mk(L"EDIT", L"", ES_AUTOHSCROLL, 62, y, 110, 24, h, ID_HOST, WS_EX_CLIENTEDGE);
         mk(L"STATIC", L"Puerto:", 0, 182, y + 3, 45, 18, h, 0);
@@ -1682,15 +1716,15 @@ static LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         mk(L"BUTTON", L"Detectar entradas", BS_PUSHBUTTON, 300, y - 2, 120, 28, h, ID_BTN_DETECT);
         mk(L"BUTTON", L"Leer web", BS_PUSHBUTTON, 428, y - 2, 95, 28, h, ID_BTN_LEER);
         hTema = mk(L"BUTTON", L"Modo oscuro", BS_PUSHBUTTON, 530, y - 2, 100, 28, h, ID_BTN_TEMA);
-        hAuto = mk(L"BUTTON", L"Enviar a vMix al leer (y en directo, todo)", BS_AUTOCHECKBOX, 10, 92, 290, 22, h, ID_AUTO);
-        hLive = mk(L"BUTTON", L"Si está en juego, actualizar cada 10 s", BS_AUTOCHECKBOX, 316, 92, 314, 22, h, ID_LIVE);
+        hAuto = mk(L"BUTTON", L"Enviar a vMix al leer (y en directo, todo)", BS_AUTOCHECKBOX, 10, 114, 290, 22, h, ID_AUTO);
+        hLive = mk(L"BUTTON", L"Si está en juego, actualizar cada 10 s", BS_AUTOCHECKBOX, 316, 114, 314, 22, h, ID_LIVE);
 
         // ---- pestanas
         const wchar_t* tn[5] = { L"INICIALIZAR DATOS", L"QUINTETOS", L"PARCIALES", L"RANKINGS", L"ESTADÍSTICAS" };
         const int tw[5] = { 150, 106, 106, 106, 140 };
-        for (int i = 0, tx = 10; i < 5; tx += tw[i] + 3, i++) mk(L"BUTTON", tn[i], BS_OWNERDRAW, tx, 122, tw[i], 30, h, ID_TAB0 + i);
+        for (int i = 0, tx = 10; i < 5; tx += tw[i] + 3, i++) mk(L"BUTTON", tn[i], BS_OWNERDRAW, tx, 144, tw[i], 30, h, ID_TAB0 + i);
 
-        const int py = 164;
+        const int py = 186;
         // ---- pestana 1: QUINTETOS
         mkp(0, L"STATIC", L"Entrada:", 0, 10, py + 3, 50, 18, h, 0);
         hInput = mkp(0, L"COMBOBOX", L"", CBS_DROPDOWN | CBS_AUTOHSCROLL | WS_VSCROLL, 64, py, 566, 200, h, ID_INPUT);
@@ -1752,8 +1786,8 @@ static LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         hPrevE = mkp(2, L"EDIT", L"", ES_MULTILINE | ES_READONLY | WS_VSCROLL, 10, py + 156, 620, 150, h, 0, WS_EX_CLIENTEDGE);
 
         // ---- registro
-        mk(L"STATIC", L"Registro:", 0, 10, 476, 200, 18, h, 0);
-        hLog = mk(L"EDIT", L"", ES_MULTILINE | ES_READONLY | WS_VSCROLL, 10, 494, 620, 108, h, ID_LOG, WS_EX_CLIENTEDGE);
+        mk(L"STATIC", L"Registro:", 0, 10, 498, 200, 18, h, 0);
+        hLog = mk(L"EDIT", L"", ES_MULTILINE | ES_READONLY | WS_VSCROLL, 10, 516, 620, 108, h, ID_LOG, WS_EX_CLIENTEDGE);
         cargarIni(); cargarCuartos(); actualizarPreviaP();
         SetTimer(h, 1, 10000, nullptr);
         SetTimer(h, 2, 30 * 60 * 1000, nullptr);   // busca actualizaciones cada 30 min
@@ -1782,6 +1816,11 @@ static LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     case WM_COMMAND:
         switch (LOWORD(w)) {
         case ID_ACERCA: acercaDe(h); return 0;
+        case ID_LINKFEB: case ID_BTN_IRWEB: {   // abre los resultados del año elegido: .../primerafeb/1/<año>
+            wchar_t a[8] = {}; GetWindowTextW(hAnyo, a, 8);
+            ShellExecuteW(h, L"open", (ws(FEB_RESULTADOS) + a).c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+            return 0;
+        }
         case ID_BTN_NUEVA:
             if (g_upVer.empty()) return 0;
             EnableWindow(hNueva, FALSE); SetWindowTextW(hNueva, L"Instalando...");
@@ -1842,8 +1881,11 @@ static LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         paso(60, L"Parciales por cuarto borrados");
         DeleteFileW((exeDir() + L"datosfeb_cli.txt").c_str());
         g_partido = Partido(); g_tiene = false;
-        SetWindowTextW(hUrl, L"");   // WM_DESTROY guarda la configuracion: la URL del partido queda vacia
-        paso(85, L"URL y datos del partido borrados");
+        g_saliendo = true;   // WM_DESTROY ya no vuelve a guardar la configuracion
+        SetWindowTextW(hUrl, L"");
+        DeleteFileW(iniPath().c_str());   // configuracion completa: URL, IP/puerto de vMix, entradas, nombres de campos, tema...
+        DeleteFileW((exeDir() + L"quintetos.ini").c_str());   // (y la antigua, que si no se migraria de nuevo)
+        paso(85, L"URL, configuración y datos del partido borrados");
         paso(100, L"Limpieza completada");
         Sleep(300);
         splashCerrar(sp);
@@ -1980,7 +2022,7 @@ int WINAPI wWinMain(HINSTANCE hi, HINSTANCE, PWSTR, int show) {
     paso(65, L"Preparando lector web (WinHTTP)...");
     { HINTERNET s0 = WinHttpOpen(L"DatosFEB", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, nullptr, nullptr, 0); if (s0) WinHttpCloseHandle(s0); }
     paso(85, L"Creando interfaz...");
-    RECT r = { 0, 0, 640, 612 };
+    RECT r = { 0, 0, 640, 634 };
     AdjustWindowRect(&r, WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX, TRUE);   // con barra de menu
     HMENU menu = CreateMenu(); AppendMenuW(menu, MF_STRING, ID_ACERCA, L"Acerca de");
     ws titulo = ws(APP_NAME_WSTR) + L"  v" + APP_VER_WSTR;

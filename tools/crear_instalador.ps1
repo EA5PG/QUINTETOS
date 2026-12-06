@@ -8,7 +8,7 @@ $raiz = Split-Path $PSScriptRoot
 Set-Location $raiz
 $iscc = @("$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe", "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:ProgramFiles\Inno Setup 6\ISCC.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
 if (-not $iscc) { throw 'Falta Inno Setup 6: winget install JRSoftware.InnoSetup' }
-if (-not $SinCompilar) { cmd /c build.bat datosfeb_build.exe; if (-not (Test-Path datosfeb_build.exe)) { throw 'Fallo la compilacion' }; Move-Item datosfeb_build.exe datosfeb.exe -Force }
+if (-not $SinCompilar) { cmd /c ".\build.bat datosfeb_build.exe >nul 2>&1"; if (-not (Test-Path datosfeb_build.exe)) { throw 'Fallo la compilacion' }; Move-Item datosfeb_build.exe datosfeb.exe -Force }
 if ($Firmar) { & "$PSScriptRoot\firmar.ps1" "$raiz\datosfeb.exe" }
 # la licencia del asistente se lee como ANSI salvo que lleve BOM UTF-8
 [IO.File]::WriteAllText("$raiz\installer\licencia.txt", [IO.File]::ReadAllText("$raiz\LICENSE", [Text.Encoding]::UTF8), (New-Object Text.UTF8Encoding $true))

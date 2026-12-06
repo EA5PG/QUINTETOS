@@ -3,9 +3,12 @@
 #pragma once
 #define APP_VER_MAJOR 2
 #define APP_VER_MINOR 3
-#define APP_VER_PATCH 2
-#define APP_VER_STR   "2.3.2"
-#define APP_VER_WSTR  L"2.3.2"
+#define APP_VER_PATCH 5
+#define APP_VER_STR   "2.3.5"
+#define APP_VER_WSTR  L"2.3.5"
 #define APP_NAME_WSTR L"DATOS FEB"
+
+
+
 
 

@@ -2,6 +2,15 @@
 
 Formato de versión: MAYOR.MENOR.PARCHE (la versión se define en `version.h`).
 
+## 2.3.5
+- Botón "Ir a la web" a la derecha de la fila de ayuda: abre en el navegador la página de resultados del año elegido. El texto de ayuda se acorta a "Localízala en:".
+
+## 2.3.4
+- Junto a la URL del partido, indicación de dónde localizarla (https://www.feb.es/competiciones/resultados/primerafeb/1/, enlace clicable) seguida de un desplegable con el año, que completa la dirección (…/primerafeb/1/2026). Por defecto, el año de la temporada en curso.
+
+## 2.3.3
+- Al cerrar el programa se borran todos los datos, incluida la URL del partido y toda la configuración (IP y puerto de vMix, entradas, nombres de campos, tema): el siguiente arranque empieza desde cero y sin URL.
+
 ## 2.3.2
 - Instalador `DATOSFEB_Setup.exe` (Inno Setup): instala en C:\Program Files\DATOS FEB (con permiso de escritura para los usuarios) con carpetas grafismos, fotos y escudos, acceso directo y desinstalador. Se crea con `tools\crear_instalador.ps1`.
 - Menos avisos de antivirus: manifiesto, datos de empresa y copyright en el exe, CRT estático y endurecimiento de compilación. Scripts de firma digital (`tools\firmar.ps1`); si el programa está firmado, solo instala actualizaciones firmadas.
