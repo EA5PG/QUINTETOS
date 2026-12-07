@@ -20,5 +20,5 @@ if ($LASTEXITCODE) { throw 'Fallo Inno Setup' }
 if ($Firmar) { & "$PSScriptRoot\firmar.ps1" "$raiz\release\DATOSFEB_Setup.exe" }
 Copy-Item "$raiz\datosfeb.exe" "$raiz\release\DATOSFEB.exe" -Force   # el exe suelto es el que lee el actualizador desde Drive
 Get-ChildItem "$raiz\release" | Select-Object Name, Length, @{n='SHA256';e={(Get-FileHash $_.FullName).Hash}}
-# nueva version -> a Drive automaticamente, para que los programas instalados muestren "Nueva version"
-if (-not $NoPublicar) { & "$PSScriptRoot\publicar_drive.ps1" -Exe "$raiz\release\DATOSFEB.exe" }
+# a Drive automaticamente: el exe (para que los programas instalados muestren "Nueva version") y el instalador
+if (-not $NoPublicar) { & "$PSScriptRoot\publicar_drive.ps1" -Archivos "$raiz\release\DATOSFEB.exe", "$raiz\release\DATOSFEB_Setup.exe" }
