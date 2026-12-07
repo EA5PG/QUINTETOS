@@ -79,6 +79,7 @@ Filename: "{app}\{#AppExe}"; Description: "Iniciar {#AppName}"; Flags: nowait po
 ; ficheros que crea el programa al funcionar
 Type: filesandordirs; Name: "{app}\fotos"
 Type: filesandordirs; Name: "{app}\escudos"
+Type: filesandordirs; Name: "{commonappdata}\DATOS FEB"
 Type: files; Name: "{app}\datosfeb.ini"
 Type: files; Name: "{app}\quintetos.ini"
 Type: files; Name: "{app}\datosfeb_cli.txt"

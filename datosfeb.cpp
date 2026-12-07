@@ -612,7 +612,45 @@ static std::vector<RkFila> top3(const Equipo& e, int cat) {
 }
 
 // ------------------------------------------------------------------ fotos (GDI+)
-static ws fotosDir() { ws d = exeDir() + L"fotos"; CreateDirectoryW(d.c_str(), nullptr); return d + L"\\"; }
+// Carpetas de imagenes. Normalmente junto al exe; si ahi no se puede escribir (carpeta protegida,
+// antivirus, exe en un sitio de solo lectura) se usa C:\ProgramData\DATOS FEB, que vMix tambien puede leer.
+static ws dirComun() {
+    wchar_t p[MAX_PATH] = {};
+    if (SHGetFolderPathW(nullptr, CSIDL_COMMON_APPDATA, nullptr, SHGFP_TYPE_CURRENT, p) != S_OK) GetTempPathW(MAX_PATH, p);
+    ws d = p; if (!d.empty() && d.back() != L'\\') d += L'\\';
+    return d + L"DATOS FEB\\";
+}
+static bool sePuedeEscribir(const ws& dir) {   // dir termina en barra
+    ws f = dir + L"_prueba.tmp";
+    HANDLE h = CreateFileW(f.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_TEMPORARY | FILE_FLAG_DELETE_ON_CLOSE, nullptr);
+    if (h == INVALID_HANDLE_VALUE) return false;
+    DWORD n = 0; bool ok = WriteFile(h, "x", 1, &n, nullptr) && n == 1;
+    CloseHandle(h);
+    return ok;
+}
+static ws carpetaImagenes(const wchar_t* nombre) {
+    ws d = exeDir() + nombre;
+    CreateDirectoryW(d.c_str(), nullptr);
+    if (sePuedeEscribir(d + L"\\")) return d + L"\\";
+    DWORD err = GetLastError();
+    ws base = dirComun(); CreateDirectoryW(base.c_str(), nullptr);
+    ws alt = base + nombre; CreateDirectoryW(alt.c_str(), nullptr);
+    static std::vector<ws> avisadas;
+    if (std::find(avisadas.begin(), avisadas.end(), d) == avisadas.end()) {
+        avisadas.push_back(d);
+        log(L"No se puede escribir en " + d + L" (error de Windows " + std::to_wstring(err) + L"). Se usa " + alt);
+    }
+    return alt + L"\\";
+}
+static int borrarContenido(const ws& dir) {   // borra los ficheros, no la carpeta
+    WIN32_FIND_DATAW fd; int n = 0;
+    HANDLE f = FindFirstFileW((dir + L"*").c_str(), &fd);
+    if (f == INVALID_HANDLE_VALUE) return 0;
+    do { if (!(fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) && DeleteFileW((dir + fd.cFileName).c_str())) n++; } while (FindNextFileW(f, &fd));
+    FindClose(f);
+    return n;
+}
+static ws fotosDir() { return carpetaImagenes(L"fotos"); }
 static bool clsidPng(CLSID* out) {
     UINT n = 0, sz = 0; Gdiplus::GetImageEncodersSize(&n, &sz);
     if (!sz) return false;
@@ -622,10 +660,11 @@ static bool clsidPng(CLSID* out) {
     return false;
 }
 // foto de cuerpo entero (250x338) -> recorte cabeza y hombros -> PNG 96x96
-static bool procesarFoto(const s8& raw, const ws& salida) {
+static bool procesarFoto(const s8& raw, const ws& salida, ws& err) {
     IStream* st = SHCreateMemStream((const BYTE*)raw.data(), (UINT)raw.size());
-    if (!st) return false;
+    if (!st) { err = L"sin memoria"; return false; }
     bool ok = false;
+    err = L"la web no devolvio una imagen";
     {
         Gdiplus::Bitmap src(st);
         if (src.GetLastStatus() == Gdiplus::Ok && src.GetWidth() > 10) {
@@ -637,6 +676,7 @@ static bool procesarFoto(const s8& raw, const ws& salida) {
             g.SetInterpolationMode(Gdiplus::InterpolationModeHighQualityBicubic);
             g.DrawImage(&src, Gdiplus::Rect(0, 0, 96, 96), cx, cy, cs, cs, Gdiplus::UnitPixel);
             CLSID png; ok = clsidPng(&png) && dst.Save(salida.c_str(), &png) == Gdiplus::Ok;
+            if (!ok) { err = L"no se pudo guardar " + salida; DeleteFileW(salida.c_str()); }
         }
     }
     st->Release();
@@ -652,8 +692,9 @@ static ws fotoPlaceholder() {
     Gdiplus::SolidBrush br(Gdiplus::Color(255, 160, 161, 164));
     g.FillEllipse(&br, 30, 14, 36, 40);
     g.FillEllipse(&br, 10, 58, 76, 70);
-    CLSID png; if (clsidPng(&png)) bmp.Save(p.c_str(), &png);
-    return p;
+    CLSID png; if (clsidPng(&png) && bmp.Save(p.c_str(), &png) == Gdiplus::Ok) return p;
+    DeleteFileW(p.c_str());
+    return L"";   // sin fichero no se envia nada a vMix (daria "formato de imagen no valido")
 }
 // devuelve la ruta local del PNG de la foto del jugador (la descarga la primera vez)
 static ws fotoLocal(const ws& id) {
@@ -661,8 +702,8 @@ static ws fotoLocal(const ws& id) {
     ws p = fotosDir() + id + L".png";
     if (GetFileAttributesW(p.c_str()) != INVALID_FILE_ATTRIBUTES) return p;
     s8 raw; ws err;
-    if (descargar(L"https://imagenes.feb.es/foto.aspx?c=" + id, raw, err) && procesarFoto(raw, p)) return p;
-    log(L"   sin foto para el jugador " + id);
+    if (descargar(L"https://imagenes.feb.es/foto.aspx?c=" + id, raw, err) && procesarFoto(raw, p, err)) return p;
+    log(L"   sin foto para el jugador " + id + L": " + err);
     return fotoPlaceholder();
 }
 
@@ -703,6 +744,23 @@ static void actualizarPrevia() {
 // ------------------------------------------------------------------ envio a vMix
 typedef std::vector<std::pair<ws, ws>> Envios;   // (campo, valor); un campo que empieza por '@' es una imagen (SetImage)
 
+// true si la IP/nombre de vMix es este mismo ordenador (las imagenes se envian como rutas de este disco)
+static bool esEsteEquipo(const ws& host) {
+    auto direcciones = [](const char* h) {
+        std::vector<unsigned long> v; addrinfo pista = {}, *r = nullptr; pista.ai_family = AF_INET;
+        if (getaddrinfo(h, nullptr, &pista, &r) == 0) {
+            for (addrinfo* a = r; a; a = a->ai_next) v.push_back(((sockaddr_in*)a->ai_addr)->sin_addr.s_addr);
+            freeaddrinfo(r);
+        }
+        return v;
+    };
+    char yo[256] = {}; gethostname(yo, 255);
+    std::vector<unsigned long> mias = direcciones(yo);
+    for (unsigned long ip : direcciones(toUtf8(host).c_str()))
+        if ((ntohl(ip) >> 24) == 127 || std::find(mias.begin(), mias.end(), ip) != mias.end()) return true;
+    return false;
+}
+
 // Envia una lista de textos/imagenes a la entrada elegida ("* TODAS" = todas las que contengan los campos clave)
 static bool enviarA(const ws& input, const Envios& envios, const std::vector<ws>& claves) {
     ws host = getText(hHost);
@@ -710,6 +768,8 @@ static bool enviarA(const ws& input, const Envios& envios, const std::vector<ws>
     if (input.empty()) { log(L"Indica la entrada de vMix (nombre, numero o TODAS)."); return false; }
     VmixConn v; ws err;
     if (!v.open(host, port ? port : 8099, err)) { log(err); return false; }
+    if (!g_silenciar && std::any_of(envios.begin(), envios.end(), [](const std::pair<ws, ws>& e) { return !e.first.empty() && e.first[0] == L'@'; }) && !esEsteEquipo(host))
+        log(L"AVISO: vMix esta en otro ordenador (" + host + L"). Las fotos y escudos se guardan en este y vMix no podra abrirlos: ejecuta DATOS FEB en el ordenador de vMix.");
 
     std::vector<std::pair<ws, ws>> destinos;   // (valor del parametro Input, etiqueta)
     if (input[0] == L'*') {
@@ -733,6 +793,7 @@ static bool enviarA(const ws& input, const Envios& envios, const std::vector<ws>
         for (auto& e : envios) {
             if (e.first.empty()) continue;
             bool img = e.first[0] == L'@';
+            if (img && e.second.empty()) continue;   // no hay fichero de imagen que mandar
             ws campo = img ? e.first.substr(1) : e.first;
             s8 c = (img ? "FUNCTION SetImage Input=" : "FUNCTION SetText Input=") + urlEnc(dst.first) +
                    "&SelectedName=" + urlEnc(campo + (img ? L".Source" : L".Text")) + "&Value=" + urlEnc(e.second);
@@ -876,7 +937,7 @@ static void guardarCuarto() {
 }
 
 // ------------------------------------------------------------------ inicializar datos: nombres y escudos en todos los grafismos
-static ws escudosDir() { ws d = exeDir() + L"escudos"; CreateDirectoryW(d.c_str(), nullptr); return d + L"\\"; }
+static ws escudosDir() { return carpetaImagenes(L"escudos"); }
 static ws escudoLocal(const ws& id) {   // PNG del escudo del equipo (se descarga la primera vez); vacio si no hay
     if (id.empty()) return L"";
     ws p = escudosDir() + id + L".png";
@@ -888,7 +949,7 @@ static ws escudoLocal(const ws& id) {   // PNG del escudo del equipo (se descarg
     bool ok = false;
     { Gdiplus::Bitmap src(st); CLSID png; ok = src.GetLastStatus() == Gdiplus::Ok && clsidPng(&png) && src.Save(p.c_str(), &png) == Gdiplus::Ok; }
     st->Release();
-    if (!ok) { log(L"   escudo " + id + L" no es una imagen valida"); return L""; }
+    if (!ok) { DeleteFileW(p.c_str()); log(L"   escudo " + id + L": no es una imagen valida o no se pudo guardar " + p); return L""; }
     return p;
 }
 
@@ -1233,10 +1294,10 @@ static int asegurarFuentes() {
     if (!falta) return 0;
     ws src = exeDir() + L"fuentes\\";
     wchar_t la[MAX_PATH]; if (!GetEnvironmentVariableW(L"LOCALAPPDATA", la, MAX_PATH)) return 0;
-    ws dst = ws(la) + L"\Microsoft\Windows\Fonts\\";
+    ws dst = ws(la) + L"\\Microsoft\\Windows\\Fonts\\";
     SHCreateDirectoryExW(nullptr, dst.c_str(), nullptr);
     HKEY k = nullptr;
-    RegCreateKeyExW(HKEY_CURRENT_USER, L"Software\Microsoft\Windows NT\CurrentVersion\Fonts", 0, nullptr, 0, KEY_SET_VALUE, nullptr, &k, nullptr);
+    RegCreateKeyExW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows NT\\CurrentVersion\\Fonts", 0, nullptr, 0, KEY_SET_VALUE, nullptr, &k, nullptr);
     WIN32_FIND_DATAW fd; int n = 0;
     HANDLE f = FindFirstFileW((src + L"*.otf").c_str(), &fd);
     if (f != INVALID_HANDLE_VALUE) {
@@ -1864,16 +1925,9 @@ static LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         Splash sp = splashCrear(hi);
         auto paso = [&](int pct, const wchar_t* txt) { splashPaso(sp, pct, txt); Sleep(350); };
         paso(5, L"Cerrando: limpieza de datos del partido...");
-        { // fotos de jugadores
-            ws d = exeDir() + L"fotos\\"; WIN32_FIND_DATAW fd;
-            HANDLE f = FindFirstFileW((d + L"*").c_str(), &fd); int n = 0;
-            if (f != INVALID_HANDLE_VALUE) {
-                do { if (!(fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)) { DeleteFileW((d + fd.cFileName).c_str()); n++; } } while (FindNextFileW(f, &fd));
-                FindClose(f);
-            }
-            { ws e = exeDir() + L"escudos\\"; WIN32_FIND_DATAW fe; HANDLE g = FindFirstFileW((e + L"*").c_str(), &fe);
-              if (g != INVALID_HANDLE_VALUE) { do { if (!(fe.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)) DeleteFileW((e + fe.cFileName).c_str()); } while (FindNextFileW(g, &fe)); FindClose(g); }
-              }
+        { // fotos de jugadores y escudos (junto al exe y, si hizo falta, en ProgramData)
+            int n = borrarContenido(exeDir() + L"fotos\\") + borrarContenido(dirComun() + L"fotos\\");
+            borrarContenido(exeDir() + L"escudos\\"); borrarContenido(dirComun() + L"escudos\\");
             paso(35, (L"Fotos y escudos borrados (" + std::to_wstring(n) + L" fotos)").c_str());
         }
         for (int i = 0; i < 4; i++) g_qL[i].clear(), g_qV[i].clear();

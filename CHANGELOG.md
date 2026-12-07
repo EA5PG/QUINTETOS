@@ -2,6 +2,11 @@
 
 Formato de versión: MAYOR.MENOR.PARCHE (la versión se define en `version.h`).
 
+## 2.3.8
+- Fotos y escudos: si no se puede escribir en la carpeta del programa se guardan en C:\ProgramData\DATOS FEB y se avisa en el registro. Antes todos los jugadores salían "sin foto" y vMix respondía "Formato de la imagen no válido".
+- El registro explica por qué falta cada foto (descarga o guardado), no se envían a vMix imágenes que no existen y avisa si vMix está en otro ordenador.
+- Corregida la instalación de la tipografía desde la carpeta fuentes (rutas mal escritas).
+
 ## 2.3.7
 - El desplegable del año incorpora el año nuevo en **enero** (antes en agosto): la lista empieza en el año natural en curso y baja hasta 2015.
 
