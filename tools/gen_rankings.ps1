@@ -18,6 +18,7 @@ $HDR_Y = 70; $HDR_H = 70; $HDR_CUT = 32
 $BAR_Y = 144; $BAR_H = 72; $STRIP_Y = 216; $STRIP_H = 6
 $G_Y0 = 233; $G_PITCH = 198    # cuatro bloques (puntos, rebotes, asistencias, faltas)
 $CAT_H = 34; $ROW_DY = 38; $ROW_H = 48; $ROW_PITCH = 50
+$DY = 63                       # desplazamiento hacia abajo para dejar libre la parte superior (logotipos)
 $FPS = 50; $DUR = 6.4; $NF = [int]($FPS * $DUR)
 $ORANGE = [Drawing.Color]::FromArgb(255,255,107,0)
 $DARK   = [Drawing.Color]::FromArgb(255,35,36,39)
@@ -46,7 +47,7 @@ function Draw-Frame([double]$t) {
     $g = [Drawing.Graphics]::FromImage($bmp)
     $g.SmoothingMode = 'AntiAlias'; $g.PixelOffsetMode = 'Half'
     $g.Clear([Drawing.Color]::Transparent)
-    $g.TranslateTransform(960,540); $g.ScaleTransform(0.765,0.765); $g.TranslateTransform(-960,-540)
+    $g.TranslateTransform(960,540+$DY); $g.ScaleTransform(0.765,0.765); $g.TranslateTransform(-960,-540)
     $bO = Brush $ORANGE; $bD = Brush $DARK; $bG = Brush $GREY
     foreach ($col in 0,1) {
         $x0 = if ($col -eq 0) { $XL } else { $XV }; $x1 = $x0 + $CW
@@ -140,11 +141,11 @@ Add-TB 'CABECERA LOC'   ($XL+15) $HDR_Y $wRank $HDR_H 'RANKING' 'Thin' 38 'Left'
 # ------------------------------------------------------------- escala global (el grafismo ocupa menos para no pisar otros)
 $K = 0.765; $CX = 960; $CY = 540
 foreach ($b in $tb) {
-    $b.X = [Math]::Round($CX + ($b.X-$CX)*$K,2); $b.Y = [Math]::Round($CY + ($b.Y-$CY)*$K,2)
+    $b.X = [Math]::Round($CX + ($b.X-$CX)*$K,2); $b.Y = [Math]::Round($CY + ($b.Y-$CY)*$K + $DY,2)
     $b.W = [Math]::Round($b.W*$K,2); $b.H = [Math]::Round($b.H*$K,2); $b.Size = [Math]::Round($b.Size*$K,2)
 }
 foreach ($i in $im) {
-    $i.X = [Math]::Round($CX + ($i.X-$CX)*$K,2); $i.Y = [Math]::Round($CY + ($i.Y-$CY)*$K,2); $i.S = [Math]::Round($i.S*$K,2)
+    $i.X = [Math]::Round($CX + ($i.X-$CX)*$K,2); $i.Y = [Math]::Round($CY + ($i.Y-$CY)*$K + $DY,2); $i.S = [Math]::Round($i.S*$K,2)
 }
 
 function Esc($s) { [Security.SecurityElement]::Escape($s) }

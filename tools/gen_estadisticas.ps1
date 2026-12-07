@@ -12,9 +12,9 @@ $NAME = '10_ESTADISTICAS'
 
 # ------------------------------------------------------------- geometria (px, lienzo 1920x1080)
 $X0 = 460; $X1 = 1460; $W = $X1 - $X0
-$HDR_Y = 104; $HDR_H = 70; $HDR_CUT = 32
-$BAR_Y = 178; $BAR_H = 72; $STRIP_Y = 250; $STRIP_H = 6
-$ROW_Y0 = 261; $ROW_H = 48; $ROW_PITCH = 50; $NROWS = 12
+$HDR_Y = 196; $HDR_H = 70; $HDR_CUT = 32
+$BAR_Y = 270; $BAR_H = 72; $STRIP_Y = 342; $STRIP_H = 6
+$ROW_Y0 = 353; $ROW_H = 48; $ROW_PITCH = 50; $NROWS = 12
 $FOOT_Y = $ROW_Y0 + $NROWS * $ROW_PITCH + 1 ; $FOOT_H = 76
 $FPS = 50; $DUR = 3.0; $NF = [int]($FPS * $DUR)
 $ORANGE = [Drawing.Color]::FromArgb(255,255,107,0)

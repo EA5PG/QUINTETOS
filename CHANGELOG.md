@@ -3,6 +3,7 @@
 Formato de versión: MAYOR.MENOR.PARCHE (la versión se define en `version.h`).
 
 ## 2.3.8
+- Grafismos 10_ESTADISTICAS y 11_RANKINGS más abajo (92 y 63 px) para no pisar los logotipos y otros grafismos de la parte superior. No llegan con la actualización automática: hay que copiar los .gtzip o usar el instalador.
 - Fotos y escudos: si no se puede escribir en la carpeta del programa se guardan en C:\ProgramData\DATOS FEB y se avisa en el registro. Antes todos los jugadores salían "sin foto" y vMix respondía "Formato de la imagen no válido".
 - El registro explica por qué falta cada foto (descarga o guardado), no se envían a vMix imágenes que no existen y avisa si vMix está en otro ordenador.
 - Corregida la instalación de la tipografía desde la carpeta fuentes (rutas mal escritas).
